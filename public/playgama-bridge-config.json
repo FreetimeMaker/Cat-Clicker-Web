@@ -11,5 +11,11 @@
             "description": "Earn 1,000 Cats in total."
         }
     ],
+    "saas": {
+        "publicToken": "cmjbeuujc00kqkg0habq5yixp",
+        "leaderboards": {
+          "platforms": ["playgama", "qa_tool"]
+        }
+     },
     "leaderboards": [{ "id": "total_cats", "isMain": true }]
 }

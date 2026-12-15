@@ -10,7 +10,7 @@ Playgama Bridge handles saves and achievement unlocks. The leaderboard button ap
 
 ## Run locally
 
-You need Node.js 20 or later, npm, and access to the Playgama SDK CDN.
+You need Node.js 20 or later and npm. The SDK is installed as `@playgama/bridge` and served from the app. The npm scripts copy its browser bundle before development and production builds.
 
 ```sh
 npm install

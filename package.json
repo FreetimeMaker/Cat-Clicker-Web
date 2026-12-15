@@ -3,7 +3,9 @@
     "version": "1.0.0",
     "private": true,
     "scripts": {
+        "predev": "node prepare-playgama-export.mjs --copy-sdk",
         "dev": "next dev",
+        "prebuild": "node prepare-playgama-export.mjs --copy-sdk",
         "build": "next build && node prepare-playgama-export.mjs",
         "typecheck": "tsc --noEmit"
     },
@@ -11,12 +13,12 @@
         "lefthook": true
     },
     "dependencies": {
+        "@playgama/bridge": "^2.5.3",
         "next": "^16.5.1",
         "react": "^19.3.1",
         "react-dom": "^19.3.1"
     },
     "devDependencies": {
-        "typescript": "^7.0.2",
         "@types/node": "^26.6.12",
         "@types/react": "^19.3.4",
         "@types/react-dom": "^19.3.0",
@@ -25,7 +27,8 @@
         "markdownlint-cli2": "^0.24.2",
         "prettier": "^3.10.3",
         "prettier-plugin-markdown-compact-tables": "^1.0.1",
-        "prettier-plugin-yaml": "^1.4.1"
+        "prettier-plugin-yaml": "^1.4.1",
+        "typescript": "^7.0.2"
     },
     "engines": {
         "node": ">=20"
