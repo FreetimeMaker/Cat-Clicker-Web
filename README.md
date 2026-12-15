@@ -1,30 +1,29 @@
 # Cat Clicker
 
-Cat Clicker is a browser port of the original Unity game, built with Next.js and TypeScript. It brings the original cat pictures and sound effects to the web without requiring an account or an external service.
+Cat Clicker is a browser port of the original Unity game, built with Next.js and TypeScript using Playgama Bridge.
 
 ## How to play
 
-Click the cat to earn **Cats**, the in-game currency. Spend them across three shop pages to buy autoclickers and upgrade how many Cats you earn per click or per second. Buy **Next Button** to unlock the next cat picture and double both earning rates.
+Click the cat to earn **Cats**. Spend them across three shop pages on autoclickers and upgrades. Buy **Next Button** to unlock the next cat picture and double both earning rates. Autoclickers pause when the tab is hidden or the host pauses the game.
 
-Progress is saved automatically in your browser. Autoclickers keep earning while the game tab is visible, including while the shop is open. Unity saves are not imported, and browser saves do not sync across devices.
+Playgama Bridge handles saves and achievement unlocks. The leaderboard button appears only when the host supports a leaderboard. Clicking it submits the total Cats earned; it does not submit on every click. Scores are client-reported and are not cheat-proof.
 
 ## Run locally
 
-You need Node.js 20 or later and npm.
+You need Node.js 20 or later, npm, and access to the Playgama SDK CDN.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) to play.
+Open [http://localhost:3000](http://localhost:3000). Local mode cannot verify native portal features.
 
-## Build and check
+## Build and export
 
 ```sh
 npm run typecheck
 npm run build
-npm start
 ```
 
-`npm start` serves the production build. The game code lives in `app/`, and the images and sounds are in `public/assets/`.
+Serve `out/` from an HTTP origin root to preview the static production export. For portal submission, package the contents of `out/`, with `index.html` and `playgama-bridge-config.json` at the archive root. Verify the build on each target portal before submitting. Add native platform IDs or SaaS configuration to `public/playgama-bridge-config.json` where required; no SaaS leaderboard is configured by default. The game UI is currently English-only and ad placements are not configured.

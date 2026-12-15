@@ -1,0 +1,15 @@
+{
+    "achievements": [
+        {
+            "id": "first_autoclicker",
+            "name": "First Autoclicker",
+            "description": "Buy Autoclicker 1."
+        },
+        {
+            "id": "thousand_cats",
+            "name": "A Thousand Cats",
+            "description": "Earn 1,000 Cats in total."
+        }
+    ],
+    "leaderboards": [{ "id": "total_cats", "isMain": true }]
+}

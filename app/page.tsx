@@ -1,6 +1,12 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import {
+    initializeBridge,
+    leaderboardId,
+    type Bridge,
+    type LeaderboardEntry,
+} from './playgama'
 
 type Save = {
     cats: number
@@ -119,66 +125,146 @@ function purchase(game: Save, item: number): Save {
     return next
 }
 
-function sound(file: string) {
-    void new Audio(`${soundAssets}${file}.wav`).play().catch(() => {})
+function preloadBackground() {
+    const image = new Image()
+    image.src = `${imageAssets}background.jpg`
+    return image.decode()
 }
 
 export default function Home() {
     const [game, setGame] = useState(initial)
     const latestSave = useRef(initial)
     const [ready, setReady] = useState(false)
-    const [screen, setScreen] = useState<'game' | 'shop' | 'changelog'>('game')
+    const [bridge, setBridge] = useState<Bridge>()
+    const [startupError, setStartupError] = useState(false)
+    const [storageAvailable, setStorageAvailable] = useState(false)
+    const [paused, setPaused] = useState(false)
+    const [entries, setEntries] = useState<LeaderboardEntry[]>([])
+    const [boardStatus, setBoardStatus] = useState('')
+    const [boardBusy, setBoardBusy] = useState(false)
+    const activeAudio = useRef(new Set<HTMLAudioElement>())
+    const readySent = useRef(false)
+    const unlocked = useRef(new Set<string>())
+    const [screen, setScreen] = useState<
+        'game' | 'shop' | 'changelog' | 'leaderboard'
+    >('game')
     const [page, setPage] = useState(0)
 
     useEffect(() => {
-        try {
-            const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-            if (
-                saved &&
-                [
-                    saved.cats,
-                    saved.total,
-                    saved.cat,
-                    saved.click,
-                    saved.rate,
-                ].every((n) => Number.isFinite(n) && n >= 0) &&
-                Number.isInteger(saved.cat) &&
-                saved.cat < extensions.length &&
-                saved.click >= 1 &&
-                Array.isArray(saved.prices) &&
-                saved.prices.length === shops.length &&
-                saved.prices.every(
-                    (n: unknown) =>
-                        typeof n === 'number' &&
-                        Number.isSafeInteger(n) &&
-                        n > 0
-                )
-            )
-                setGame(saved)
-        } catch {
-            /* Ignore corrupt or inaccessible saves. */
+        let active = true
+        async function start() {
+            const sdk = await initializeBridge()
+            const stored = await sdk.storage.get([storageKey]).catch(() => null)
+            const data = stored?.[0]
+            if (!active) return
+            setBridge(sdk)
+            setPaused(sdk.platform.isPaused === true)
+            setStorageAvailable(stored !== null)
+            try {
+                const saved = typeof data === 'string' ? JSON.parse(data) : data
+                if (
+                    saved &&
+                    [
+                        saved.cats,
+                        saved.total,
+                        saved.cat,
+                        saved.click,
+                        saved.rate,
+                    ].every((n) => Number.isFinite(n) && n >= 0) &&
+                    Number.isInteger(saved.cat) &&
+                    saved.cat < extensions.length &&
+                    saved.click >= 1 &&
+                    Array.isArray(saved.prices) &&
+                    saved.prices.length === shops.length &&
+                    saved.prices.every(
+                        (n: unknown) =>
+                            typeof n === 'number' &&
+                            Number.isSafeInteger(n) &&
+                            n > 0
+                    )
+                ) {
+                    latestSave.current = saved
+                    setGame(saved)
+                }
+            } catch {
+                /* Ignore corrupt saves. */
+            }
+            const image = new Image()
+            image.src = `${imageAssets}cat${Math.min(latestSave.current.cat, extensions.length - 1) + 1}.${extensions[Math.min(latestSave.current.cat, extensions.length - 1)]}`
+            await Promise.allSettled([image.decode(), preloadBackground()])
+            if (active) setReady(true)
         }
-        setReady(true)
+        void start().catch(() => {
+            if (active) setStartupError(true)
+        })
+        return () => {
+            active = false
+        }
     }, [])
+
+    useEffect(() => {
+        if (!ready || !bridge || readySent.current) return
+        const frame = requestAnimationFrame(() => {
+            bridge.setGameLoadingProgress(100)
+            bridge.platform.sendMessage('game_ready')
+            readySent.current = true
+        })
+        return () => cancelAnimationFrame(frame)
+    }, [ready, bridge])
+
+    useEffect(() => {
+        if (!bridge) return
+        const audio = activeAudio.current
+        const stopAudio = () => {
+            for (const clip of audio) clip.pause()
+            audio.clear()
+        }
+        const pause = (value: boolean) => {
+            setPaused(value)
+            if (value) stopAudio()
+        }
+        const audioState = (enabled: boolean) => {
+            if (!enabled) stopAudio()
+        }
+        const visibility = () => {
+            if (document.hidden) stopAudio()
+        }
+        const { PAUSE_STATE_CHANGED, AUDIO_STATE_CHANGED } = bridge.EVENT_NAME
+        bridge.platform.on(PAUSE_STATE_CHANGED, pause)
+        bridge.platform.on(AUDIO_STATE_CHANGED, audioState)
+        document.addEventListener('visibilitychange', visibility)
+        return () => {
+            bridge.platform.off(PAUSE_STATE_CHANGED, pause)
+            bridge.platform.off(AUDIO_STATE_CHANGED, audioState)
+            document.removeEventListener('visibilitychange', visibility)
+            stopAudio()
+        }
+    }, [bridge])
 
     useEffect(() => {
         latestSave.current = game
     }, [game])
 
     useEffect(() => {
-        if (!ready) return
-        let saved: Save | undefined
+        if (!ready || !bridge || !storageAvailable) return
+        const storage = bridge.storage
+        let saved = JSON.stringify(latestSave.current)
+        let pending = false
         function save() {
-            const current = latestSave.current
-            if (current === saved) return
-            try {
-                localStorage.setItem(storageKey, JSON.stringify(current))
-                saved = current
-            } catch {
-                /* Storage may be unavailable. */
-            }
+            const current = JSON.stringify(latestSave.current)
+            if (current === saved || pending) return
+            pending = true
+            void storage
+                .set([storageKey], [current])
+                .then(() => {
+                    saved = current
+                })
+                .catch(() => {})
+                .finally(() => {
+                    pending = false
+                })
         }
-        const timer = window.setInterval(save, 1000)
+        const timer = window.setInterval(save, 15000)
         window.addEventListener('pagehide', save)
         document.addEventListener('visibilitychange', save)
         return () => {
@@ -186,10 +272,10 @@ export default function Home() {
             window.removeEventListener('pagehide', save)
             document.removeEventListener('visibilitychange', save)
         }
-    }, [ready])
+    }, [ready, bridge, storageAvailable])
 
     useEffect(() => {
-        if (!ready || !game.rate) return
+        if (!ready || paused || !game.rate) return
         let frame = 0
         let previous: number | undefined
 
@@ -215,15 +301,105 @@ export default function Home() {
             cancelAnimationFrame(frame)
             document.removeEventListener('visibilitychange', syncVisibility)
         }
-    }, [ready, game.rate])
+    }, [ready, paused, game.rate])
+
+    const firstAutoclicker = game.prices[0] > initial.prices[0]
+    const thousandCats = game.total >= 1000
+    useEffect(() => {
+        if (!ready || !bridge || (!firstAutoclicker && !thousandCats)) return
+        const sdk = bridge
+        let active = true
+        async function syncAchievements() {
+            const known = await sdk.achievements.getAchievements()
+            if (!active) return
+            for (const achievement of known)
+                if (achievement.unlocked) unlocked.current.add(achievement.id)
+            for (const [id, reached] of [
+                ['first_autoclicker', firstAutoclicker],
+                ['thousand_cats', thousandCats],
+            ] as const) {
+                if (!reached || unlocked.current.has(id)) continue
+                unlocked.current.add(id)
+                void sdk.achievements.unlock(id).catch(() => {
+                    unlocked.current.delete(id)
+                })
+            }
+        }
+        void syncAchievements().catch(() => {})
+        return () => {
+            active = false
+        }
+    }, [ready, bridge, firstAutoclicker, thousandCats])
+
+    function sound(file: string) {
+        if (!bridge?.platform.isAudioEnabled || paused || document.hidden)
+            return
+        const clip = new Audio(`${soundAssets}${file}.wav`)
+        activeAudio.current.add(clip)
+        const done = () => {
+            activeAudio.current.delete(clip)
+        }
+        clip.addEventListener('ended', done, { once: true })
+        void clip.play().catch(done)
+    }
+
+    async function openLeaderboard() {
+        if (
+            !bridge ||
+            boardBusy ||
+            paused ||
+            bridge.leaderboards.type === 'not_available'
+        )
+            return
+        const board = bridge.leaderboards
+        setScreen('leaderboard')
+        setBoardBusy(true)
+        setBoardStatus('Loading…')
+        setEntries([])
+        try {
+            if (game.total >= 1)
+                await board.setScore(leaderboardId, Math.floor(game.total))
+            if (board.type === 'in_game')
+                setEntries((await board.getEntries(leaderboardId)).slice(0, 10))
+            if (board.type === 'native_popup')
+                await board.showNativePopup(leaderboardId)
+            setBoardStatus(
+                board.type === 'native' && game.total >= 1
+                    ? 'Score submitted.'
+                    : ''
+            )
+        } catch {
+            setBoardStatus(
+                'The leaderboard could not be updated. Please try again.'
+            )
+        } finally {
+            setBoardBusy(false)
+        }
+    }
 
     const cat = Math.min(game.cat, extensions.length - 1)
     const [width, height] = sizes[cat] ?? [200, 200]
     const score = `Cats: ${formatCats(game.cats)}`
     const fullScore = `Cats: ${wholeCats.format(Math.floor(game.cats))}`
 
+    if (!ready)
+        return startupError ? (
+            <p role="alert">
+                Cat Clicker could not connect to Playgama. Reload to try again.
+            </p>
+        ) : null
+
     return (
-        <main className={`game game--${screen}`} aria-label="Cat Clicker">
+        <main
+            className={`game game--${screen}`}
+            aria-label="Cat Clicker"
+            inert={paused}
+        >
+            {!storageAvailable && (
+                <p className="bridge-notice" role="status">
+                    Progress cannot be saved in this session.
+                </p>
+            )}
             {screen === 'game' && (
                 <>
                     <span className="version">V1.0.0</span>
@@ -264,6 +440,14 @@ export default function Home() {
                     >
                         Changelog
                     </button>
+                    {bridge && bridge.leaderboards.type !== 'not_available' && (
+                        <button
+                            className="bridge-leaderboard"
+                            onClick={() => void openLeaderboard()}
+                        >
+                            Leaderboard
+                        </button>
+                    )}
                 </>
             )}
             {screen !== 'game' && (
@@ -338,6 +522,25 @@ export default function Home() {
                         {score}
                     </span>
                 </>
+            )}
+            {screen === 'leaderboard' && (
+                <section className="changes" aria-label="Leaderboard">
+                    <h2>Leaderboard</h2>
+                    <p role="status">
+                        {boardStatus ||
+                            (entries.length === 0
+                                ? 'No scores to display.'
+                                : '')}
+                    </p>
+                    <ol>
+                        {entries.map((entry) => (
+                            <li key={entry.id} value={entry.rank}>
+                                {entry.name || 'Player'}:{' '}
+                                {formatCats(entry.score)}
+                            </li>
+                        ))}
+                    </ol>
+                </section>
             )}
             {screen === 'changelog' && (
                 <div className="changes">

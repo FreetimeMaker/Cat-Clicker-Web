@@ -234,6 +234,27 @@ button:disabled {
     overflow: auto;
 }
 
+.bridge-leaderboard,
+.bridge-notice {
+    position: absolute;
+    bottom: 3.8%;
+    font-size: clamp(0.875rem, 2cqw, 1.5rem);
+    padding: 0.4em 0.65em;
+    border: 0;
+    border-radius: 0.3em;
+    color: #fff;
+    background: rgb(0 0 0 / 78%);
+}
+.bridge-leaderboard {
+    right: 2%;
+}
+.bridge-notice {
+    left: 2%;
+    bottom: 0;
+    margin: 0;
+    pointer-events: none;
+}
+
 @media (max-aspect-ratio: 1 / 1) {
     .game {
         min-height: min(100dvh, 140vw);
