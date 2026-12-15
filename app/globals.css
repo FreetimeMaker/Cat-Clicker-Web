@@ -6,7 +6,7 @@ body {
     min-height: 100dvh;
     display: grid;
     place-items: center;
-    background: #161616;
+    background: #314d79;
     font-family: Arial, sans-serif;
 }
 .game {
@@ -15,9 +15,12 @@ body {
     position: relative;
     overflow: hidden;
     container-type: inline-size;
-    background: #c6c6c6 url('/assets/images/background.jpg') center / cover
+    background: #314d79 url('/assets/images/background.jpg') center / 100% 100%
         no-repeat;
     color: #fff;
+}
+.game--shop {
+    background-image: url('/assets/images/shop.png');
 }
 button {
     font: inherit;
@@ -54,6 +57,7 @@ button:disabled {
     top: 4.4%;
 }
 .score {
+    color: #f0f;
     left: 27.6%;
     right: 0;
     top: 4.4%;
@@ -94,10 +98,12 @@ button:disabled {
     font-size: 2.65cqw;
 }
 .shop {
+    background: #0f0;
     left: 0;
     top: 44.5%;
 }
 .changelog {
+    background: #f00;
     left: 40.625%;
     bottom: 3.8%;
 }
@@ -118,6 +124,7 @@ button:disabled {
     right: 0;
 }
 .shop-score {
+    color: #f00;
     bottom: 5%;
     left: 13%;
     right: 13%;

@@ -176,7 +176,7 @@ export default function Home() {
     const score = `Cats: ${formatCats(game.cats)}`
 
     return (
-        <main className="game" aria-label="Cat Clicker">
+        <main className={`game game--${screen}`} aria-label="Cat Clicker">
             {screen === 'game' && (
                 <>
                     <span className="version">V1.0.0</span>
