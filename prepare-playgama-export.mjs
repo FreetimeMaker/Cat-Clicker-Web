@@ -19,7 +19,7 @@ if (process.argv[2] === '--copy-sdk') {
 
     // Next.js hoists its async scripts ahead of the layout's script tag.
     const initialize =
-        '<script>window.playgamaStartup = Promise.resolve().then(() => window.bridge.initialize()); window.playgamaStartup.catch(() => {});</script>'
+        '<script>window.playgamaStartup = Promise.resolve().then(() => { window.bridge.gameVersion = "1.0.1"; return window.bridge.initialize(); }); window.playgamaStartup.catch(() => {});</script>'
     writeFileSync(
         path,
         html.replace(sdk, '').replace('<head>', `<head>${tag}${initialize}`)

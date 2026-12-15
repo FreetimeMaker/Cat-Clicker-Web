@@ -1,4 +1,7 @@
 {
+    "advertisement": {
+        "interstitial": { "placements": [{ "id": "shop_closed" }] }
+    },
     "achievements": [
         {
             "id": "first_autoclicker",
@@ -14,8 +17,8 @@
     "saas": {
         "publicToken": "cmjbeuujc00kqkg0habq5yixp",
         "leaderboards": {
-          "platforms": ["playgama", "qa_tool"]
+            "platforms": ["playgama", "qa_tool"]
         }
-     },
+    },
     "leaderboards": [{ "id": "total_cats", "isMain": true }]
 }

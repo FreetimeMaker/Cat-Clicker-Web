@@ -139,6 +139,9 @@ export default function Home() {
     const [startupError, setStartupError] = useState(false)
     const [storageAvailable, setStorageAvailable] = useState(false)
     const [paused, setPaused] = useState(false)
+    const [muted, setMuted] = useState(false)
+    const [platformAudio, setPlatformAudio] = useState(true)
+    const [language, setLanguage] = useState<'en' | 'de'>('en')
     const [entries, setEntries] = useState<LeaderboardEntry[]>([])
     const [boardStatus, setBoardStatus] = useState('')
     const [boardBusy, setBoardBusy] = useState(false)
@@ -154,9 +157,17 @@ export default function Home() {
         let active = true
         async function start() {
             const sdk = await initializeBridge()
-            const stored = await sdk.storage.get([storageKey]).catch(() => null)
+            const stored = await sdk.storage
+                .get([storageKey, 'cat-clicker-muted'])
+                .catch(() => null)
             const data = stored?.[0]
             if (!active) return
+            setLanguage(
+                sdk.platform.language?.split(/[-_]/)[0] === 'de' ? 'de' : 'en'
+            )
+            setMuted(stored?.[1] === 'true')
+            setPlatformAudio(sdk.platform.isAudioEnabled)
+            sdk.setGameLoadingProgress(50)
             setBridge(sdk)
             setPaused(sdk.platform.isPaused === true)
             setStorageAvailable(stored !== null)
@@ -332,8 +343,7 @@ export default function Home() {
     }, [ready, bridge, firstAutoclicker, thousandCats])
 
     function sound(file: string) {
-        if (!bridge?.platform.isAudioEnabled || paused || document.hidden)
-            return
+        if (!platformAudio || muted || paused || document.hidden) return
         const clip = new Audio(`${soundAssets}${file}.wav`)
         activeAudio.current.add(clip)
         const done = () => {
@@ -341,6 +351,30 @@ export default function Home() {
         }
         clip.addEventListener('ended', done, { once: true })
         void clip.play().catch(done)
+    }
+
+    function toggleMute() {
+        const next = !muted
+        setMuted(next)
+        if (next) {
+            for (const clip of activeAudio.current) clip.pause()
+            activeAudio.current.clear()
+        }
+        if (storageAvailable)
+            void bridge?.storage
+                .set(['cat-clicker-muted'], [String(next)])
+                .catch(() => {})
+    }
+
+    function closeScreen() {
+        setScreen('game')
+        if (
+            screen === 'shop' &&
+            firstAutoclicker &&
+            bridge?.advertisement.isInterstitialSupported
+        ) {
+            bridge.advertisement.showInterstitial('shop_closed')
+        }
     }
 
     async function openLeaderboard() {
@@ -394,7 +428,34 @@ export default function Home() {
             className={`game game--${screen}`}
             aria-label="Cat Clicker"
             inert={paused}
+            lang={language}
+            onContextMenu={(event) => event.preventDefault()}
         >
+            {screen === 'game' && (
+                <button
+                    className="playgama-mute"
+                    type="button"
+                    aria-pressed={muted}
+                    onClick={toggleMute}
+                >
+                    {language === 'de' ? 'Stumm' : 'Mute'}
+                </button>
+            )}
+            {screen === 'game' && !firstAutoclicker && (
+                <p className="playgama-hint">
+                    {game.total < 1
+                        ? language === 'de'
+                            ? 'Tippe auf die Katze!'
+                            : 'Tap the cat!'
+                        : game.cats >= initial.prices[0]
+                          ? language === 'de'
+                              ? 'Kaufe den ersten Autoclicker im Shop.'
+                              : 'Buy your first autoclicker in the shop.'
+                          : language === 'de'
+                            ? 'Sammle 25 Cats für den ersten Autoclicker.'
+                            : 'Earn 25 Cats for your first autoclicker.'}
+                </p>
+            )}
             {!storageAvailable && (
                 <p className="bridge-notice" role="status">
                     Progress cannot be saved in this session.
@@ -454,7 +515,7 @@ export default function Home() {
                 <button
                     className="icon close"
                     aria-label="Close"
-                    onClick={() => setScreen('game')}
+                    onClick={closeScreen}
                 >
                     <img src={`${imageAssets}close.png`} alt="" />
                 </button>

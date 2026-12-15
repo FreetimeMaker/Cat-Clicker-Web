@@ -7,6 +7,11 @@ export type LeaderboardEntry = {
 
 export type Bridge = {
     initialize(): Promise<unknown>
+    gameVersion: string
+    advertisement: {
+        isInterstitialSupported: boolean
+        showInterstitial(placement: string): void
+    }
     setGameLoadingProgress(percent: number): void
     EVENT_NAME: { AUDIO_STATE_CHANGED: string; PAUSE_STATE_CHANGED: string }
     platform: {
@@ -44,6 +49,7 @@ export function initializeBridge() {
         }
         const bridge = host.bridge
         if (!bridge) throw new Error('Playgama Bridge did not load')
+        if (!host.playgamaStartup) bridge.gameVersion = '1.0.1'
         await (host.playgamaStartup ?? bridge.initialize())
         bridge.setGameLoadingProgress(0)
         return bridge
