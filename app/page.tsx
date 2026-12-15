@@ -1,123 +1,293 @@
-'use client';
+'use client'
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react'
 
-type Game = { points: number; total: number; gloves: number; helpers: number };
-type Upgrade = { id: 'gloves' | 'helpers'; icon: string; title: string; description: string; base: number; growth: number };
+type Save = {
+    cats: number
+    total: number
+    cat: number
+    click: number
+    rate: number
+    prices: number[]
+}
+const initial: Save = {
+    cats: 0,
+    total: 0,
+    cat: 0,
+    click: 1,
+    rate: 0,
+    prices: [25, 100, 400, 400, 800, 1600],
+}
+const storageKey = 'cat-clicker'
+const imageAssets = '/assets/images/'
+const soundAssets = '/assets/sounds/'
+const shops = [
+    ['Autoclicker 1', 'Buy Autoclicker 1', 75],
+    ['Autoclicker 2', 'Buy Autoclicker 2', 300],
+    ['Next Button', 'Buy Next Button', 209715200],
+    ['Autoclicker 3', 'Buy Autoclicker 3', 1200],
+    ['Upgrade Cats per Click', 'Buy Upgrade', 21600],
+    ['Upgrade Cats per Second', 'Buy Upgrade', 43200],
+] as const
+const pages = [
+    [0, 1],
+    [2, 3],
+    [4, 5],
+]
+const extensions = [
+    'jpg',
+    'jpg',
+    'jpg',
+    'jpg',
+    'jpg',
+    'jpg',
+    'jpg',
+    'jpg',
+    'jpg',
+    'jpg',
+    'png',
+    'png',
+    'jpg',
+    'jpg',
+    'jpeg',
+    'webp',
+    'jpg',
+    'jpg',
+    'webp',
+    'jpg',
+]
+const sizes = [
+    [187.5, 208.5],
+    [180, 120],
+    [250, 166.5],
+    [100, 150],
+    [250, 150],
+    [125, 166.75],
+    [213, 142.25],
+]
 
+function formatCats(value: number) {
+    const suffix = ['', 'K', 'M', 'B', 'T']
+    let i = 0
+    while (value >= 1000 && i < suffix.length - 1) {
+        value /= 1000
+        i++
+    }
+    return (
+        (i === 0 ? Math.floor(value) : Math.floor(value * 10) / 10) + suffix[i]
+    )
+}
 
-const empty: Game = { points: 0, total: 0, gloves: 0, helpers: 0 };
-const storageKey = 'miau-mania-v1';
-const format = new Intl.NumberFormat('de-DE');
-const upgrades: Upgrade[] = [
-  { id: 'gloves', icon: '🧤', title: 'Kuschelhandschuh', description: '+1 Punkt pro Klick', base: 15, growth: 1.6 },
-  { id: 'helpers', icon: '🐾', title: 'Schnurr-Assistent', description: '+1 Punkt pro Sekunde', base: 50, growth: 1.7 },
-];
-const achievements: { id: string; title: string; goal: string; stat: keyof Pick<Game, 'total' | 'gloves' | 'helpers'>; target: number }[] = [
-  { id: 'first-point', title: 'Erstes Schnurren', goal: 'Sammle deinen ersten Schnurrpunkt.', stat: 'total', target: 1 },
-  { id: 'hundred', title: 'Lieblingsmensch', goal: 'Sammle insgesamt 100 Schnurrpunkte.', stat: 'total', target: 100 },
-  { id: 'thousand', title: 'Schnurrmeister', goal: 'Sammle insgesamt 1.000 Schnurrpunkte.', stat: 'total', target: 1000 },
-  { id: 'first-glove', title: 'Samtpfoten-Profi', goal: 'Kaufe einen Kuschelhandschuh.', stat: 'gloves', target: 1 },
-  { id: 'first-helper', title: 'Verstärkung', goal: 'Stelle einen Schnurr-Assistenten ein.', stat: 'helpers', target: 1 },
-  { id: 'five-helpers', title: 'Katzen-Crew', goal: 'Stelle fünf Schnurr-Assistenten ein.', stat: 'helpers', target: 5 },
-];
-const cost = (upgrade: Upgrade, level: number) => Math.ceil(upgrade.base * upgrade.growth ** level);
-const earn = (state: Game, amount: number) => ({ ...state, points: state.points + amount, total: state.total + amount });
+function earn(game: Save, amount: number): Save {
+    return { ...game, cats: game.cats + amount, total: game.total + amount }
+}
+
+function purchase(game: Save, item: number): Save {
+    const price = game.prices[item]
+    if (price > shops[item][2] || price > game.cats) return game
+    const next = { ...game, cats: game.cats - price, prices: [...game.prices] }
+    switch (item) {
+        case 0:
+            next.rate += 1
+            next.prices[item] += 25
+            break
+        case 1:
+            next.rate += 2
+            next.prices[item] += 100
+            break
+        case 2:
+            next.cat++
+            next.click *= 2
+            next.rate *= 2
+            next.prices[item] *= 2
+            break
+        case 3:
+            next.rate += 4
+            next.prices[item] += 400
+            break
+        case 4:
+            next.click *= 2
+            next.prices[item] *= 3
+            break
+        case 5:
+            next.rate *= 2
+            next.prices[item] *= 3
+            break
+    }
+    return next
+}
+
+function sound(file: string) {
+    void new Audio(`${soundAssets}${file}.wav`).play().catch(() => {})
+}
 
 export default function Home() {
-  const [game, setGame] = useState(empty);
-  const [ready, setReady] = useState(false);
+    const [game, setGame] = useState(initial)
+    const [ready, setReady] = useState(false)
+    const [screen, setScreen] = useState<'game' | 'shop' | 'changelog'>('game')
+    const [page, setPage] = useState(0)
 
+    useEffect(() => {
+        try {
+            const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+            if (
+                saved &&
+                [
+                    saved.cats,
+                    saved.total,
+                    saved.cat,
+                    saved.click,
+                    saved.rate,
+                ].every((n) => Number.isFinite(n) && n >= 0) &&
+                Number.isInteger(saved.cat) &&
+                saved.cat < extensions.length &&
+                saved.click >= 1 &&
+                Array.isArray(saved.prices) &&
+                saved.prices.length === shops.length &&
+                saved.prices.every((n) => Number.isSafeInteger(n) && n > 0)
+            )
+                setGame(saved)
+        } catch {
+            /* Ignore corrupt or inaccessible saves. */
+        }
+        setReady(true)
+    }, [])
 
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
-      if (saved && (Object.keys(empty) as (keyof Game)[]).every(key => Number.isSafeInteger(saved[key]) && saved[key] >= 0)) {
-        setGame(saved);
-      }
-    } catch { /* A missing or invalid save starts a new game. */ }
-    setReady(true);
-  }, []);
+    useEffect(() => {
+        if (!ready) return
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(game))
+        } catch {
+            /* Storage may be unavailable. */
+        }
+    }, [game, ready])
 
-  useEffect(() => {
-    if (!ready) return;
-    try { localStorage.setItem(storageKey, JSON.stringify(game)); } catch { /* Storage may be disabled. */ }
-  }, [game, ready]);
+    useEffect(() => {
+        if (!ready || !game.rate) return
+        const timer = setInterval(() => {
+            if (!document.hidden)
+                setGame((state) => earn(state, state.rate / 10))
+        }, 100)
+        return () => clearInterval(timer)
+    }, [ready, game.rate])
 
-  useEffect(() => {
-    if (!ready || !game.helpers) return;
-    const timer = setInterval(() => setGame(state => earn(state, state.helpers)), 1000);
-    return () => clearInterval(timer);
-  }, [ready, game.helpers]);
+    const cat = Math.min(game.cat, extensions.length - 1)
+    const [width, height] = sizes[cat] ?? [200, 200]
+    const score = `Cats: ${formatCats(game.cats)}`
 
-  function buy(upgrade: Upgrade) {
-    setGame(state => {
-      const price = cost(upgrade, state[upgrade.id]);
-      if (state.points < price) return state;
-      return { ...state, points: state.points - price, [upgrade.id]: state[upgrade.id] + 1 };
-    });
-  }
-
-
-  const unlocked = achievements.filter(({ stat, target }) => game[stat] >= target).length;
-
-  return (
-    <main>
-      <header>
-        <span className="eyebrow">✦ DAS KLEINE KATZEN-CAFÉ</span>
-        <h1>Cat <em>Clicker</em></h1>
-        <p>Streichle Mochi, sammle Schnurrpunkte und verwöhne deine Katze.</p>
-      </header>
-      <div className="grid">
-        <section className="card play" aria-labelledby="points-title">
-          <h2 id="points-title" className="eyebrow">SCHNURRPUNKTE</h2>
-          <div className="score">{format.format(game.points)}</div>
-          <div className="stats"><span>+{game.gloves + 1} / Klick</span><span>+{game.helpers} / Sek.</span></div>
-          <button className="cat" onClick={() => setGame(state => earn(state, state.gloves + 1))} disabled={!ready} aria-label="Mochi streicheln">
-            <svg viewBox="0 0 200 160" aria-hidden="true">
-              <path d="M46 77 34 18q0-9 8-5l48 34q10-2 20 0l48-34q8-4 8 5l-12 59q16 17 16 34c0 24-29 41-70 41s-70-17-70-41q0-17 16-34Z" fill="#fac489" stroke="#542f35" strokeWidth="5" strokeLinejoin="round"/>
-              <path d="m47 29 28 22-22 13Zm106 0-28 22 22 13Z" fill="#e98388"/>
-              <path d="M66 97q8-10 16 0m36 0q8-10 16 0m-47 18q7 8 13 0 6 8 13 0" fill="none" stroke="#542f35" strokeWidth="4" strokeLinecap="round"/>
-              <path d="M95 108q5-5 10 0l-5 5Z" fill="#542f35"/>
-              <ellipse cx="59" cy="111" rx="10" ry="5" fill="#e98388"/><ellipse cx="141" cy="111" rx="10" ry="5" fill="#e98388"/>
-            </svg>
-          </button>
-          <p className="hint">Mochi streicheln</p>
-        </section>
-        <div className="side">
-          <section className="card" aria-labelledby="shop-title">
-            <h2 id="shop-title">Katzenladen</h2>
-            {upgrades.map(upgrade => {
-              const price = cost(upgrade, game[upgrade.id]);
-              return <button key={upgrade.id} className="upgrade" disabled={!ready || game.points < price} onClick={() => buy(upgrade)}>
-                <span className="icon" aria-hidden="true">{upgrade.icon}</span>
-                <span><strong>{upgrade.title}</strong><small>{upgrade.description} · Stufe {game[upgrade.id]}</small></span>
-                <b>{format.format(price)} P.</b>
-              </button>;
-            })}
-          </section>
-          <section className="card" aria-labelledby="progress-title">
-            <h2 id="progress-title">Dein Fortschritt</h2>
-            <p>Insgesamt gesammelt: <strong>{format.format(game.total)}</strong></p>
-          </section>
-        </div>
-      </div>
-      <section className="card achievements" aria-labelledby="achievements-title">
-        <h2 id="achievements-title">🏅 Erfolge</h2>
-        <p role="status">{unlocked} von {achievements.length} freigeschaltet</p>
-        <ul className="achievement-list">
-          {achievements.map(({ id, title, goal, stat, target }) => {
-            const progress = Math.min(game[stat], target);
-            const complete = progress === target;
-            return <li key={id} className={complete ? 'unlocked' : undefined}>
-              <strong>{title}</strong>
-              <small>{goal}</small>
-              <span>{complete ? '✓ Freigeschaltet' : `${format.format(progress)} / ${format.format(target)}`}</span>
-            </li>;
-          })}
-        </ul>
-      </section>
-      <footer>Dein Spielstand bleibt in diesem Browser.</footer>
-    </main>
-  );
+    return (
+        <main className="game" aria-label="Cat Clicker">
+            {screen === 'game' && (
+                <>
+                    <span className="version">V1.0.0</span>
+                    <span className="score">{score}</span>
+                    <button
+                        className="shop"
+                        onClick={() => {
+                            setPage(0)
+                            setScreen('shop')
+                        }}
+                    >
+                        Shop
+                    </button>
+                    <button
+                        className="cat"
+                        aria-label={`Cat ${cat + 1}`}
+                        disabled={!ready}
+                        onClick={() => {
+                            setGame((state) => earn(state, state.click))
+                            sound('Click')
+                        }}
+                        style={{
+                            width: `${width / 8}%`,
+                            height: `${height / 4.5}%`,
+                        }}
+                    >
+                        <img
+                            src={`${imageAssets}cat${cat + 1}.${extensions[cat]}`}
+                            alt=""
+                            draggable={false}
+                        />
+                    </button>
+                    <button
+                        className="changelog"
+                        onClick={() => setScreen('changelog')}
+                    >
+                        Changelog
+                    </button>
+                </>
+            )}
+            {screen !== 'game' && (
+                <button
+                    className="icon close"
+                    aria-label="Close"
+                    onClick={() => setScreen('game')}
+                >
+                    <img src={`${imageAssets}close.png`} alt="" />
+                </button>
+            )}
+            {screen === 'shop' && (
+                <>
+                    <div className="items">
+                        {pages[page].map((item) => {
+                            const [label, buy, limit] = shops[item]
+                            const price = game.prices[item]
+                            const maxed = price > limit
+                            return (
+                                <div key={item}>
+                                    <div>
+                                        {label}:{' '}
+                                        {maxed
+                                            ? 'Maxed out'
+                                            : `${formatCats(price)} Cats`}
+                                    </div>
+                                    <button
+                                        disabled={
+                                            !ready || maxed || game.cats < price
+                                        }
+                                        onClick={() => {
+                                            setGame((state) =>
+                                                purchase(state, item)
+                                            )
+                                            sound(`Buy${page + 1}`)
+                                        }}
+                                    >
+                                        {maxed ? 'Maxed out' : buy}
+                                    </button>
+                                </div>
+                            )
+                        })}
+                    </div>
+                    {page > 0 && (
+                        <button
+                            className="icon previous"
+                            aria-label="Previous shop"
+                            onClick={() => setPage(page - 1)}
+                        >
+                            <img src={`${imageAssets}arrowL.png`} alt="" />
+                        </button>
+                    )}
+                    {page < pages.length - 1 && (
+                        <button
+                            className="icon next"
+                            aria-label="Next shop"
+                            onClick={() => setPage(page + 1)}
+                        >
+                            <img src={`${imageAssets}arrowR.png`} alt="" />
+                        </button>
+                    )}
+                    <span className="shop-score">{score}</span>
+                </>
+            )}
+            {screen === 'changelog' && (
+                <div className="changes">
+                    <h1>V1.0.0</h1>
+                    <h2>Changed</h2>
+                    <ul>
+                        <li>Initial Release of the Web Version.</li>
+                    </ul>
+                </div>
+            )}
+        </main>
+    )
 }
