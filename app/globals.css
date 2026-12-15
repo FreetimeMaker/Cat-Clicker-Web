@@ -6,8 +6,17 @@ body {
     min-height: 100dvh;
     display: grid;
     place-items: center;
-    background: #314d79;
+    background: #314d79 url('/assets/images/background.jpg') center / cover
+        no-repeat;
     font-family: Arial, sans-serif;
+}
+body:has(.game--shop) {
+    background-image: url('/assets/images/shop.png');
+}
+body:has(.game--changelog) {
+    background-image:
+        linear-gradient(rgb(255 0 0 / 39.2%), rgb(255 0 0 / 39.2%)),
+        url('/assets/images/background.jpg');
 }
 .game {
     width: min(100vw, 177.78dvh);
@@ -15,13 +24,12 @@ body {
     position: relative;
     overflow: hidden;
     container-type: inline-size;
-    background: #314d79 url('/assets/images/background.jpg') center / 100% 100%
-        no-repeat;
+    -webkit-user-select: none;
+    user-select: none;
+
     color: #fff;
 }
-.game--shop {
-    background-image: url('/assets/images/shop.png');
-}
+
 button {
     font: inherit;
     color: inherit;
@@ -95,7 +103,7 @@ button:disabled {
 .changelog {
     width: 18.75%;
     height: 11%;
-    font-size: 2.65cqw;
+    font-size: 3.46cqw;
 }
 .shop {
     background: #0f0;
@@ -106,6 +114,9 @@ button:disabled {
     background: #f00;
     left: 40.625%;
     bottom: 3.8%;
+    padding-inline: 0.5cqw;
+    font-size: 3.2cqw;
+    white-space: nowrap;
 }
 .icon {
     width: 12.5%;
@@ -131,25 +142,45 @@ button:disabled {
     text-align: center;
 }
 .items {
-    top: 4%;
-    left: 0.65%;
-    width: 49.375%;
+    inset: 4% 16% auto 1.5%;
     display: grid;
-    gap: 2cqw;
-    font-size: 4.3cqw;
+    gap: 1.6cqw;
+    pointer-events: none;
+}
+.shop-item {
+    width: 62%;
+    font-size: 3.2cqw;
+    line-height: 1.2;
+}
+.shop-item > div {
+    padding-bottom: 0.6cqw;
 }
 .items button {
-    margin-top: 0.4cqw;
-    min-height: 8.5cqw;
+    display: block;
+    min-height: 7cqw;
     width: 100%;
+    font-size: 3.8cqw;
+    pointer-events: auto;
+}
+.shop:not(:disabled):hover,
+.changelog:not(:disabled):hover,
+.items button:not(:disabled):hover,
+.icon:hover {
+    filter: brightness(0.96);
+}
+.shop:not(:disabled):active,
+.changelog:not(:disabled):active,
+.items button:not(:disabled):active,
+.icon:active {
+    filter: brightness(0.784);
 }
 .items button:disabled {
-    background: #d8d8d8;
-    color: #535353;
+    background: rgb(200 200 200 / 50%);
+    color: #323232;
 }
 .changes {
-    inset: 3% 12.5% 3% 0;
-    padding: 0 2cqw;
+    inset: calc(50% - 25.95cqw) 12.5% 3% 0;
+    padding: 0;
     font-size: 4cqw;
 }
 .changes h1,
@@ -157,7 +188,85 @@ button:disabled {
     margin: 0;
     font-size: 8.4cqw;
     font-weight: normal;
+    line-height: 9.3cqw;
+}
+.changes h2 {
+    font-size: clamp(1.125rem, 5cqw, 3rem);
+    line-height: 1.2;
 }
 .changes ul {
     margin-top: 1cqw;
+}
+
+.version,
+.score,
+.shop-score,
+.shop-item > div,
+.changes {
+    padding: 0.2em 0.4em;
+    text-shadow:
+        0 0 2px #000,
+        0 1px 3px #000,
+        0 2px 6px #000;
+}
+.version,
+.score,
+.shop-score {
+    font-size: clamp(1rem, 6cqw, 4.5rem);
+    overflow-wrap: anywhere;
+}
+.score {
+    color: #ff9aff;
+}
+.shop-score {
+    color: #ff9191;
+}
+.shop-item > div {
+    margin-bottom: 0.3em;
+}
+.items button:disabled {
+    background: rgb(245 245 245 / 75%);
+    color: #323232;
+}
+.changes {
+    left: 2%;
+    right: 14%;
+    overflow: auto;
+}
+
+@media (max-aspect-ratio: 1 / 1) {
+    .game {
+        min-height: min(100dvh, 140vw);
+    }
+    .items {
+        inset: 5% 15% auto 2%;
+        gap: 0.6rem;
+    }
+    .shop-item {
+        width: 100%;
+    }
+    .shop-item,
+    .items button,
+    .shop,
+    .changelog,
+    .changes {
+        font-size: 1rem;
+    }
+    .items button {
+        min-height: 2.75rem;
+    }
+    .changelog {
+        left: 50%;
+        width: auto;
+        height: auto;
+        padding: 0.6em 0.9em;
+        transform: translateX(-50%);
+    }
+    .changes {
+        top: 5%;
+    }
+    .icon {
+        height: auto;
+        aspect-ratio: 1;
+    }
 }

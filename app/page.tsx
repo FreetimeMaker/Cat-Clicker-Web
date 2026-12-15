@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 type Save = {
     cats: number
@@ -66,6 +66,9 @@ const sizes = [
     [213, 142.25],
 ]
 
+const wholeCats = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+const compactCats = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
+
 function formatCats(value: number) {
     const suffix = ['', 'K', 'M', 'B', 'T']
     let i = 0
@@ -73,9 +76,8 @@ function formatCats(value: number) {
         value /= 1000
         i++
     }
-    return (
-        (i === 0 ? Math.floor(value) : Math.floor(value * 10) / 10) + suffix[i]
-    )
+    if (i === 0) return wholeCats.format(Math.floor(value))
+    return compactCats.format(Math.floor(value * 10) / 10) + suffix[i]
 }
 
 function earn(game: Save, amount: number): Save {
@@ -123,6 +125,7 @@ function sound(file: string) {
 
 export default function Home() {
     const [game, setGame] = useState(initial)
+    const latestSave = useRef(initial)
     const [ready, setReady] = useState(false)
     const [screen, setScreen] = useState<'game' | 'shop' | 'changelog'>('game')
     const [page, setPage] = useState(0)
@@ -144,7 +147,12 @@ export default function Home() {
                 saved.click >= 1 &&
                 Array.isArray(saved.prices) &&
                 saved.prices.length === shops.length &&
-                saved.prices.every((n) => Number.isSafeInteger(n) && n > 0)
+                saved.prices.every(
+                    (n: unknown) =>
+                        typeof n === 'number' &&
+                        Number.isSafeInteger(n) &&
+                        n > 0
+                )
             )
                 setGame(saved)
         } catch {
@@ -154,33 +162,74 @@ export default function Home() {
     }, [])
 
     useEffect(() => {
+        latestSave.current = game
+    }, [game])
+
+    useEffect(() => {
         if (!ready) return
-        try {
-            localStorage.setItem(storageKey, JSON.stringify(game))
-        } catch {
-            /* Storage may be unavailable. */
+        let saved: Save | undefined
+        function save() {
+            const current = latestSave.current
+            if (current === saved) return
+            try {
+                localStorage.setItem(storageKey, JSON.stringify(current))
+                saved = current
+            } catch {
+                /* Storage may be unavailable. */
+            }
         }
-    }, [game, ready])
+        const timer = window.setInterval(save, 1000)
+        window.addEventListener('pagehide', save)
+        document.addEventListener('visibilitychange', save)
+        return () => {
+            window.clearInterval(timer)
+            window.removeEventListener('pagehide', save)
+            document.removeEventListener('visibilitychange', save)
+        }
+    }, [ready])
 
     useEffect(() => {
         if (!ready || !game.rate) return
-        const timer = setInterval(() => {
-            if (!document.hidden)
-                setGame((state) => earn(state, state.rate / 10))
-        }, 100)
-        return () => clearInterval(timer)
+        let frame = 0
+        let previous: number | undefined
+
+        function tick(now: number) {
+            if (document.hidden) return
+            if (previous !== undefined) {
+                const seconds = (now - previous) / 1000
+                setGame((state) => earn(state, state.rate * seconds))
+            }
+            previous = now
+            frame = requestAnimationFrame(tick)
+        }
+
+        function syncVisibility() {
+            cancelAnimationFrame(frame)
+            previous = undefined
+            if (!document.hidden) frame = requestAnimationFrame(tick)
+        }
+
+        syncVisibility()
+        document.addEventListener('visibilitychange', syncVisibility)
+        return () => {
+            cancelAnimationFrame(frame)
+            document.removeEventListener('visibilitychange', syncVisibility)
+        }
     }, [ready, game.rate])
 
     const cat = Math.min(game.cat, extensions.length - 1)
     const [width, height] = sizes[cat] ?? [200, 200]
     const score = `Cats: ${formatCats(game.cats)}`
+    const fullScore = `Cats: ${wholeCats.format(Math.floor(game.cats))}`
 
     return (
         <main className={`game game--${screen}`} aria-label="Cat Clicker">
             {screen === 'game' && (
                 <>
                     <span className="version">V1.0.0</span>
-                    <span className="score">{score}</span>
+                    <span className="score" title={fullScore}>
+                        {score}
+                    </span>
                     <button
                         className="shop"
                         onClick={() => {
@@ -234,8 +283,17 @@ export default function Home() {
                             const price = game.prices[item]
                             const maxed = price > limit
                             return (
-                                <div key={item}>
-                                    <div>
+                                <div
+                                    key={item}
+                                    className={`shop-item shop-item--${item}`}
+                                >
+                                    <div
+                                        title={
+                                            maxed
+                                                ? undefined
+                                                : `${wholeCats.format(price)} Cats`
+                                        }
+                                    >
                                         {label}:{' '}
                                         {maxed
                                             ? 'Maxed out'
@@ -276,7 +334,9 @@ export default function Home() {
                             <img src={`${imageAssets}arrowR.png`} alt="" />
                         </button>
                     )}
-                    <span className="shop-score">{score}</span>
+                    <span className="shop-score" title={fullScore}>
+                        {score}
+                    </span>
                 </>
             )}
             {screen === 'changelog' && (
