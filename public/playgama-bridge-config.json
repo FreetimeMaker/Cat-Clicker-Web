@@ -4,14 +4,14 @@
     },
     "achievements": [
         {
-            "id": "first_cats",
-            "name": "First Cats",
-            "description": "Earn 100 Cats."
-        },
-        {
             "id": "first_autoclicker",
             "name": "First Autoclicker",
             "description": "Buy Autoclicker 1."
+        },
+        {
+            "id": "first_cats",
+            "name": "First Cats",
+            "description": "Earn 100 Cats."
         },
         {
             "id": "thousand_cats",
