@@ -22,7 +22,12 @@ type Save = {
 
 const achievementRewards = {
     first_autoclicker: 25,
+    first_cats: 10,
     thousand_cats: 100,
+    cat_fortune: 1_000,
+    cat_millionaire: 100_000,
+    growing_collection: 500,
+    full_collection: 1_000_000_000,
 } as const
 type AchievementId = keyof typeof achievementRewards
 const initial: Save = {
@@ -254,7 +259,7 @@ export default function Home() {
     const readySent = useRef(false)
     const unlocked = useRef(new Set<string>())
     const [screen, setScreen] = useState<
-        'game' | 'shop' | 'changelog' | 'leaderboard'
+        'game' | 'shop' | 'changelog' | 'leaderboard' | 'achievements'
     >('game')
     const shopScroll = useRef(0)
     const shopList = useRef<HTMLDivElement>(null)
@@ -325,12 +330,12 @@ export default function Home() {
                                       (saved.cats - cats) *
                                           millisecondsPerSecond
                                   ),
-                        rewards: {
-                            first_autoclicker:
-                                saved.rewards?.first_autoclicker === true,
-                            thousand_cats:
-                                saved.rewards?.thousand_cats === true,
-                        },
+                        rewards: Object.fromEntries(
+                            Object.keys(achievementRewards).map((id) => [
+                                id,
+                                saved.rewards?.[id] === true,
+                            ])
+                        ),
                     }
                     latestSave.current = restored
                     setGame(restored)
@@ -466,17 +471,15 @@ export default function Home() {
         .filter(({ progress, target }) => progress >= target)
         .map(({ id }) => id)
         .join(',')
-    const thousandCats = game.total >= achievementGoals.thousand_cats[1]
     useEffect(() => {
-        if (!ready || (!firstAutoclicker && !thousandCats)) return
+        if (!ready || !earnedIds) return
         setGame((current) => {
             const rewards = { ...current.rewards }
             let bonus = 0
-            for (const [id, reached] of [
-                ['first_autoclicker', firstAutoclicker],
-                ['thousand_cats', thousandCats],
-            ] as const) {
-                if (!reached || rewards[id] === true) continue
+            for (const { id, progress, target } of achievementProgress(
+                current
+            )) {
+                if (progress < target || rewards[id] === true) continue
                 rewards[id] = true
                 bonus += achievementRewards[id]
             }
@@ -484,7 +487,7 @@ export default function Home() {
                 ? { ...current, rewards, cats: addCats(current.cats, bonus) }
                 : current
         })
-    }, [ready, firstAutoclicker, thousandCats])
+    }, [ready, earnedIds])
     useEffect(() => {
         if (!ready || !bridge || !earnedIds) return
         const sdk = bridge
@@ -644,7 +647,11 @@ export default function Home() {
                 </button>
             )}
             {screen === 'game' && !firstAutoclicker && (
-                <p className="playgama-hint" lang={language}>
+                <p
+                    className="playgama-hint"
+                    lang={language}
+                    style={{ top: `${52 + height / 9}%` }}
+                >
                     {game.total < 1
                         ? language === 'de'
                             ? 'Tippe auf die Katze!'
@@ -697,23 +704,32 @@ export default function Home() {
                             draggable={false}
                         />
                     </button>
-                    <button
-                        className="changelog"
-                        onClick={() => setScreen('changelog')}
-                    >
-                        Changelog
-                    </button>
-                    {bridge && bridge.leaderboards.type !== 'not_available' && (
+                    <nav className="game-links" aria-label="Game information">
                         <button
-                            className="bridge-leaderboard"
-                            onClick={() => void openLeaderboard()}
+                            className="changelog"
+                            onClick={() => setScreen('changelog')}
                         >
-                            Leaderboard
+                            Changelog
                         </button>
-                    )}
+                        <button
+                            className="bridge-leaderboard achievements-button"
+                            onClick={() => setScreen('achievements')}
+                        >
+                            Achievements
+                        </button>
+                        {bridge &&
+                            bridge.leaderboards.type !== 'not_available' && (
+                                <button
+                                    className="bridge-leaderboard"
+                                    onClick={() => void openLeaderboard()}
+                                >
+                                    Leaderboard
+                                </button>
+                            )}
+                    </nav>
                 </>
             )}
-            {screen !== 'game' && (
+            {screen !== 'game' && screen !== 'shop' && (
                 <button
                     className="icon close"
                     aria-label="Close"
@@ -724,68 +740,81 @@ export default function Home() {
             )}
             {screen === 'shop' && (
                 <>
-                    {bridge && bridge.leaderboards.type !== 'not_available' && (
-                        <button
-                            className="bridge-leaderboard bridge-leaderboard--shop"
-                            disabled={boardBusy}
-                            onClick={() => void openLeaderboard()}
-                        >
-                            Leaderboard
-                        </button>
-                    )}
                     <div
-                        className="items"
+                        className="shop-scroll"
                         role="region"
-                        aria-label="Shop upgrades"
+                        aria-label="Shop"
                         tabIndex={0}
                         ref={shopList}
                         onScroll={(event) => {
                             shopScroll.current = event.currentTarget.scrollTop
                         }}
                     >
-                        {shops.map(([label, buy], item) => {
-                            const price = shopPrice(game, item)
-                            const maxed = isMaxed(game, item)
-                            return (
-                                <div
-                                    key={item}
-                                    className={`shop-item shop-item--${item}`}
+                        <header className="shop-header">
+                            <button
+                                className="icon close"
+                                aria-label="Close shop"
+                                onClick={closeScreen}
+                            >
+                                <img src={`${imageAssets}close.png`} alt="" />
+                            </button>
+                        </header>
+                        {bridge &&
+                            bridge.leaderboards.type !== 'not_available' && (
+                                <button
+                                    className="bridge-leaderboard bridge-leaderboard--shop"
+                                    disabled={boardBusy}
+                                    onClick={() => void openLeaderboard()}
                                 >
+                                    Leaderboard
+                                </button>
+                            )}
+                        <div className="items">
+                            {shops.map(([label, buy], item) => {
+                                const price = shopPrice(game, item)
+                                const maxed = isMaxed(game, item)
+                                return (
                                     <div
-                                        title={
-                                            maxed
-                                                ? undefined
-                                                : `${wholeCats.format(price)} Cats`
-                                        }
+                                        key={item}
+                                        className={`shop-item shop-item--${item}`}
                                     >
-                                        {label}:{' '}
-                                        {maxed
-                                            ? 'Maxed out'
-                                            : `${formatCats(price)} Cats`}
+                                        <div
+                                            title={
+                                                maxed
+                                                    ? undefined
+                                                    : `${wholeCats.format(price)} Cats`
+                                            }
+                                        >
+                                            {label}:{' '}
+                                            {maxed
+                                                ? 'Maxed out'
+                                                : `${formatCats(price)} Cats`}
+                                        </div>
+                                        <button
+                                            disabled={
+                                                !ready ||
+                                                maxed ||
+                                                game.cats < price
+                                            }
+                                            onClick={() => {
+                                                setGame((state) =>
+                                                    purchase(state, item)
+                                                )
+                                                sound(
+                                                    `Buy${Math.floor(item / 2) + 1}`
+                                                )
+                                            }}
+                                        >
+                                            {maxed ? 'Maxed out' : buy}
+                                        </button>
                                     </div>
-                                    <button
-                                        disabled={
-                                            !ready || maxed || game.cats < price
-                                        }
-                                        onClick={() => {
-                                            setGame((state) =>
-                                                purchase(state, item)
-                                            )
-                                            sound(
-                                                `Buy${Math.floor(item / 2) + 1}`
-                                            )
-                                        }}
-                                    >
-                                        {maxed ? 'Maxed out' : buy}
-                                    </button>
-                                </div>
-                            )
-                        })}
+                                )
+                            })}
+                        </div>
                     </div>
-
-                    <span className="shop-score" title={fullScore}>
+                    <div className="shop-score" title={fullScore}>
                         {score}
-                    </span>
+                    </div>
                 </>
             )}
             {screen === 'leaderboard' && (
@@ -814,6 +843,10 @@ export default function Home() {
                     <ul>
                         <li>Initial Release of the Web Version.</li>
                     </ul>
+                </div>
+            )}
+            {screen === 'achievements' && (
+                <section className="changes" aria-label="Achievements">
                     <h2>Achievements</h2>
                     <p>
                         {
@@ -826,8 +859,7 @@ export default function Home() {
                     <ul>
                         {progress.map(
                             ({ id, name, description, progress, target }) => {
-                                const rewardId = id as AchievementId
-                                const reward = achievementRewards[rewardId]
+                                const reward = achievementRewards[id]
                                 return (
                                     <li key={id}>
                                         <strong>{name}</strong> — {description}{' '}
@@ -835,14 +867,14 @@ export default function Home() {
                                             ? 'Unlocked'
                                             : `(${wholeCats.format(progress)} / ${wholeCats.format(target)})`}
                                         {reward
-                                            ? ` · +${reward} Cats${game.rewards?.[rewardId] ? ' received' : ''}`
+                                            ? ` · +${wholeCats.format(reward)} Cats${game.rewards?.[id] ? ' received' : ''}`
                                             : ''}
                                     </li>
                                 )
                             }
                         )}
                     </ul>
-                </div>
+                </section>
             )}
         </main>
     )

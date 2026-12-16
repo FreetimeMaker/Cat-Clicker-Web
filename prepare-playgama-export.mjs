@@ -18,8 +18,13 @@ if (process.argv[2] === '--copy-sdk') {
     JSON.parse(readFileSync('out/playgama-bridge-config.json', 'utf8'))
 
     // Next.js hoists its async scripts ahead of the layout's script tag.
-    const initialize =
-        '<script>window.playgamaStartup = Promise.resolve().then(() => { window.bridge.gameVersion = "1.0.1"; return window.bridge.initialize(); }); window.playgamaStartup.catch(() => {});</script>'
+    const { version } = JSON.parse(
+        readFileSync(new URL('./package.json', import.meta.url), 'utf8')
+    )
+    if (typeof version !== 'string' || !/^[0-9A-Za-z.+-]+$/.test(version)) {
+        throw new Error('Expected a valid game version in package.json')
+    }
+    const initialize = `<script>window.playgamaStartup = Promise.resolve().then(() => { window.bridge.gameVersion = ${JSON.stringify(version)}; return window.bridge.initialize(); }); window.playgamaStartup.catch(() => {});</script>`
     writeFileSync(
         path,
         html.replace(sdk, '').replace('<head>', `<head>${tag}${initialize}`)

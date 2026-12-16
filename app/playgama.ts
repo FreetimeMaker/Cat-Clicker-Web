@@ -1,3 +1,5 @@
+import { version } from '../package.json'
+
 export type LeaderboardEntry = {
     id: string
     name?: string
@@ -49,7 +51,7 @@ export function initializeBridge() {
         }
         const bridge = host.bridge
         if (!bridge) throw new Error('Playgama Bridge did not load')
-        if (!host.playgamaStartup) bridge.gameVersion = '1.0.1'
+        if (!host.playgamaStartup) bridge.gameVersion = version
         await (host.playgamaStartup ?? bridge.initialize())
         bridge.setGameLoadingProgress(0)
         return bridge

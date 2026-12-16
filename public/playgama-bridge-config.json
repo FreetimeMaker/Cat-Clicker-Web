@@ -4,6 +4,11 @@
     },
     "achievements": [
         {
+            "id": "first_cats",
+            "name": "First Cats",
+            "description": "Earn 100 Cats."
+        },
+        {
             "id": "first_autoclicker",
             "name": "First Autoclicker",
             "description": "Buy Autoclicker 1."
@@ -14,9 +19,9 @@
             "description": "Earn 1,000 Cats in total."
         },
         {
-            "id": "first_cats",
-            "name": "First Cats",
-            "description": "Earn 100 Cats."
+            "id": "growing_collection",
+            "name": "A Growing Collection",
+            "description": "Unlock 5 cats."
         },
         {
             "id": "cat_fortune",
@@ -27,11 +32,6 @@
             "id": "cat_millionaire",
             "name": "Cat Millionaire",
             "description": "Earn 1,000,000 Cats."
-        },
-        {
-            "id": "growing_collection",
-            "name": "A Growing Collection",
-            "description": "Unlock 5 cats."
         },
         {
             "id": "full_collection",

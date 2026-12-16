@@ -10,13 +10,19 @@ body {
         no-repeat;
     font-family: Arial, sans-serif;
 }
-body:has(.game--shop) {
-    background-image: url('/assets/images/shop.png');
-}
+body:has(.game--shop),
+body:has(.game--achievements),
 body:has(.game--changelog) {
+    --screen-tint: rgb(255 0 0 / 39.2%);
     background-image:
-        linear-gradient(rgb(255 0 0 / 39.2%), rgb(255 0 0 / 39.2%)),
+        linear-gradient(var(--screen-tint), var(--screen-tint)),
         url('/assets/images/background.jpg');
+}
+body:has(.game--achievements) {
+    --screen-tint: rgb(30 95 190 / 48%);
+}
+body:has(.game--shop) {
+    --screen-tint: rgb(95 35 130 / 60%);
 }
 .game {
     width: min(100vw, 177.78dvh);
@@ -128,7 +134,7 @@ button:disabled {
 }
 
 .shop-score {
-    color: #f00;
+    color: #f0f;
     bottom: 5%;
     left: 13%;
     right: 13%;
@@ -315,4 +321,80 @@ button:disabled {
         height: auto;
         aspect-ratio: 1;
     }
+}
+
+.game-links {
+    position: absolute;
+    inset: auto 2% 3% 2%;
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+}
+.game-links button {
+    position: static;
+    width: auto;
+    height: auto;
+    transform: none;
+    padding: 0.4em 0.6em;
+    font-size: clamp(0.75rem, 2cqw, 1.5rem);
+}
+.playgama-mute {
+    inset: 26% auto auto 2%;
+}
+.playgama-hint {
+    z-index: 1;
+}
+.game--shop {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+}
+.shop-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    padding: clamp(0.5rem, 3cqw, 2rem);
+}
+.shop-header {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+.game--shop .shop-score {
+    position: static;
+    font-size: clamp(1rem, 4cqw, 2.5rem);
+}
+.shop-header .close,
+.shop-scroll .bridge-leaderboard--shop,
+.shop-scroll .items {
+    position: static;
+}
+.shop-header .close {
+    flex: none;
+    width: clamp(2rem, 9cqw, 5rem);
+    height: auto;
+    aspect-ratio: 1;
+}
+.shop-scroll .items {
+    overflow: visible;
+    padding: 0;
+    margin-top: 1rem;
+}
+.game--achievements .changes,
+.game--changelog .changes {
+    inset-inline: 14%;
+    text-align: center;
+}
+.game--changelog .changes h1 {
+    font-size: clamp(1rem, 4cqw, 2.25rem);
+    line-height: 1.25;
+}
+.game--achievements .changes ul,
+.game--changelog .changes ul {
+    list-style-position: inside;
+    padding-inline: 0;
+}
+.game--achievements .changes {
+    font-size: clamp(0.95rem, 3cqw, 1.75rem);
 }
