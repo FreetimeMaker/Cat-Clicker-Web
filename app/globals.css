@@ -126,14 +126,7 @@ button:disabled {
     top: 3.8%;
     right: 0;
 }
-.previous {
-    bottom: 2.45%;
-    left: 0;
-}
-.next {
-    bottom: 2.45%;
-    right: 0;
-}
+
 .shop-score {
     color: #f00;
     bottom: 5%;
@@ -142,13 +135,16 @@ button:disabled {
     text-align: center;
 }
 .items {
-    inset: 4% 16% auto 1.5%;
+    inset: 4% 26% 24% 1.5%;
     display: grid;
+    align-content: start;
     gap: 1.6cqw;
-    pointer-events: none;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    padding: 0.25rem 0.5rem 0.25rem 0.25rem;
 }
 .shop-item {
-    width: 62%;
     font-size: 3.2cqw;
     line-height: 1.2;
 }
@@ -291,12 +287,10 @@ button:disabled {
         min-height: min(100dvh, 140vw);
     }
     .items {
-        inset: 5% 15% auto 2%;
+        inset: 5% 15% 35% 2%;
         gap: 0.6rem;
     }
-    .shop-item {
-        width: 100%;
-    }
+
     .shop-item,
     .items button,
     .shop,

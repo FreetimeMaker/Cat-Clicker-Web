@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { achievements } from '../public/playgama-bridge-config.json'
 import {
     initializeBridge,
     leaderboardId,
@@ -14,6 +15,7 @@ type Save = {
     cat: number
     click: number
     rate: number
+    autoclickRemainder: number
     prices: number[]
     rewards?: Partial<Record<AchievementId, boolean>>
 }
@@ -29,24 +31,23 @@ const initial: Save = {
     cat: 0,
     click: 1,
     rate: 0,
+    autoclickRemainder: 0,
     prices: [25, 100, 400, 400, 800, 1600],
 }
 const storageKey = 'cat-clicker'
 const imageAssets = '/assets/images/'
 const soundAssets = '/assets/sounds/'
+const maxUnlockPrice = Number.MAX_SAFE_INTEGER
+const catUpgradeItem = 2
 const shops = [
     ['Autoclicker 1', 'Buy Autoclicker 1', 75],
     ['Autoclicker 2', 'Buy Autoclicker 2', 300],
-    ['Next Button', 'Buy Next Button', 209715200],
+    ['Next Button', 'Buy Next Button', maxUnlockPrice],
     ['Autoclicker 3', 'Buy Autoclicker 3', 1200],
     ['Upgrade Cats per Click', 'Buy Upgrade', 21600],
     ['Upgrade Cats per Second', 'Buy Upgrade', 43200],
 ] as const
-const pages = [
-    [0, 1],
-    [2, 3],
-    [4, 5],
-]
+
 const extensions = [
     'jpg',
     'jpg',
@@ -69,6 +70,34 @@ const extensions = [
     'webp',
     'jpg',
 ]
+const achievementGoals = {
+    first_autoclicker: ['autoclicker', 1],
+    first_cats: ['total', 100],
+    thousand_cats: ['total', 1_000],
+    cat_fortune: ['total', 10_000],
+    cat_millionaire: ['total', 1_000_000],
+    growing_collection: ['collection', 5],
+    full_collection: ['collection', extensions.length],
+} as const
+
+function achievementProgress(game: Save) {
+    const stats = {
+        autoclicker: Number(game.prices[0] > initial.prices[0]),
+        total: game.total,
+        collection: game.cat + 1,
+    }
+    return achievements.map((achievement) => {
+        const id = achievement.id as keyof typeof achievementGoals
+        const [stat, target] = achievementGoals[id]
+        return {
+            ...achievement,
+            id,
+            target,
+            progress: Math.min(stats[stat], target),
+        }
+    })
+}
+
 const sizes = [
     [187.5, 208.5],
     [180, 120],
@@ -93,13 +122,76 @@ function formatCats(value: number) {
     return compactCats.format(Math.floor(value * 10) / 10) + suffix[i]
 }
 
+const maxCats = Number.MAX_SAFE_INTEGER
+const millisecondsPerSecond = 1000
+
+function addCats(balance: number, amount: number) {
+    return balance + Math.min(maxCats - balance, amount)
+}
+
 function earn(game: Save, amount: number): Save {
-    return { ...game, cats: game.cats + amount, total: game.total + amount }
+    if (!Number.isSafeInteger(amount) || amount <= 0) return game
+    return {
+        ...game,
+        cats: addCats(game.cats, amount),
+        total: addCats(game.total, amount),
+    }
+}
+
+function accrue(game: Save, elapsedMs: number): Save {
+    if (!game.rate || elapsedMs <= 0) return game
+    // Keep fractional passive income separate from spendable whole Cats.
+    const income =
+        game.autoclickRemainder +
+        game.rate * Math.min(elapsedMs, millisecondsPerSecond)
+    return {
+        ...earn(game, Math.floor(income / millisecondsPerSecond)),
+        autoclickRemainder: income % millisecondsPerSecond,
+    }
+}
+
+function isMaxed(game: Save, item: number) {
+    return item === catUpgradeItem
+        ? game.cat >= extensions.length - 1
+        : game.prices[item] > shops[item][2]
+}
+
+function nextCatPrice(price: number, unlockedCatIndex: number) {
+    const multiplier =
+        unlockedCatIndex < 5
+            ? 2
+            : unlockedCatIndex < 10
+              ? 2.5
+              : unlockedCatIndex < 15
+                ? 3
+                : 3.5
+    return Math.min(maxUnlockPrice, Math.ceil(price * multiplier))
+}
+
+const shopPriceScales = [1, 1, 1, 1]
+for (let cat = shopPriceScales.length; cat < extensions.length; cat++) {
+    shopPriceScales.push(nextCatPrice(shopPriceScales[cat - 1], cat))
+}
+
+function shopPrice(game: Save, item: number) {
+    const base = game.prices[item]
+    return item === catUpgradeItem
+        ? base
+        : Math.min(maxCats, base * shopPriceScales[game.cat])
 }
 
 function purchase(game: Save, item: number): Save {
-    const price = game.prices[item]
-    if (price > shops[item][2] || price > game.cats) return game
+    const shop = shops[item]
+    const price = shopPrice(game, item)
+    if (
+        !shop ||
+        !Number.isSafeInteger(price) ||
+        price <= 0 ||
+        isMaxed(game, item) ||
+        price > game.cats
+    )
+        return game
+
     const next = { ...game, cats: game.cats - price, prices: [...game.prices] }
     switch (item) {
         case 0:
@@ -114,7 +206,7 @@ function purchase(game: Save, item: number): Save {
             next.cat++
             next.click *= 2
             next.rate *= 2
-            next.prices[item] *= 2
+            next.prices[item] = nextCatPrice(price, next.cat)
             break
         case 3:
             next.rate += 4
@@ -129,7 +221,10 @@ function purchase(game: Save, item: number): Save {
             next.prices[item] *= 3
             break
     }
-    return next
+    return Number.isSafeInteger(next.click) &&
+        next.rate <= maxCats / (millisecondsPerSecond + 1)
+        ? next
+        : game
 }
 
 function preloadBackground() {
@@ -161,7 +256,12 @@ export default function Home() {
     const [screen, setScreen] = useState<
         'game' | 'shop' | 'changelog' | 'leaderboard'
     >('game')
-    const [page, setPage] = useState(0)
+    const shopScroll = useRef(0)
+    const shopList = useRef<HTMLDivElement>(null)
+    useEffect(() => {
+        if (screen === 'shop' && shopList.current)
+            shopList.current.scrollTop = shopScroll.current
+    }, [screen])
 
     useEffect(() => {
         let active = true
@@ -192,7 +292,12 @@ export default function Home() {
                         saved.click,
                         saved.rate,
                     ].every((n) => Number.isFinite(n) && n >= 0) &&
-                    Number.isInteger(saved.cat) &&
+                    saved.cats <= maxCats &&
+                    saved.total <= maxCats &&
+                    Number.isSafeInteger(saved.cat) &&
+                    Number.isSafeInteger(saved.click) &&
+                    Number.isSafeInteger(saved.rate) &&
+                    saved.rate <= maxCats / (millisecondsPerSecond + 1) &&
                     saved.cat < extensions.length &&
                     saved.click >= 1 &&
                     Array.isArray(saved.prices) &&
@@ -204,8 +309,31 @@ export default function Home() {
                             n > 0
                     )
                 ) {
-                    latestSave.current = saved
-                    setGame(saved)
+                    const cats = Math.floor(saved.cats)
+                    const total = Math.floor(saved.total)
+                    const remainder = saved.autoclickRemainder
+                    const restored: Save = {
+                        ...saved,
+                        cats,
+                        total,
+                        autoclickRemainder:
+                            Number.isSafeInteger(remainder) &&
+                            remainder >= 0 &&
+                            remainder < millisecondsPerSecond
+                                ? remainder
+                                : Math.floor(
+                                      (saved.cats - cats) *
+                                          millisecondsPerSecond
+                                  ),
+                        rewards: {
+                            first_autoclicker:
+                                saved.rewards?.first_autoclicker === true,
+                            thousand_cats:
+                                saved.rewards?.thousand_cats === true,
+                        },
+                    }
+                    latestSave.current = restored
+                    setGame(restored)
                 }
             } catch {
                 /* Ignore corrupt saves. */
@@ -307,8 +435,8 @@ export default function Home() {
         function tick(now: number) {
             if (document.hidden) return
             if (previous !== undefined) {
-                const seconds = (now - previous) / 1000
-                setGame((state) => earn(state, state.rate * seconds))
+                const elapsedMs = Math.floor(now) - Math.floor(previous)
+                setGame((state) => accrue(state, elapsedMs))
             }
             previous = now
             frame = requestAnimationFrame(tick)
@@ -333,7 +461,12 @@ export default function Home() {
     }, [game.rewards])
 
     const firstAutoclicker = game.prices[0] > initial.prices[0]
-    const thousandCats = game.total >= 1000
+    const progress = achievementProgress(game)
+    const earnedIds = progress
+        .filter(({ progress, target }) => progress >= target)
+        .map(({ id }) => id)
+        .join(',')
+    const thousandCats = game.total >= achievementGoals.thousand_cats[1]
     useEffect(() => {
         if (!ready || (!firstAutoclicker && !thousandCats)) return
         setGame((current) => {
@@ -348,12 +481,12 @@ export default function Home() {
                 bonus += achievementRewards[id]
             }
             return bonus
-                ? { ...current, rewards, cats: current.cats + bonus }
+                ? { ...current, rewards, cats: addCats(current.cats, bonus) }
                 : current
         })
     }, [ready, firstAutoclicker, thousandCats])
     useEffect(() => {
-        if (!ready || !bridge || (!firstAutoclicker && !thousandCats)) return
+        if (!ready || !bridge || !earnedIds) return
         const sdk = bridge
         let active = true
         async function syncAchievements() {
@@ -361,11 +494,8 @@ export default function Home() {
             if (!active) return
             for (const achievement of known)
                 if (achievement.unlocked) unlocked.current.add(achievement.id)
-            for (const [id, reached] of [
-                ['first_autoclicker', firstAutoclicker],
-                ['thousand_cats', thousandCats],
-            ] as const) {
-                if (!reached || unlocked.current.has(id)) continue
+            for (const id of earnedIds.split(',')) {
+                if (unlocked.current.has(id)) continue
                 unlocked.current.add(id)
                 void sdk.achievements.unlock(id).catch(() => {
                     unlocked.current.delete(id)
@@ -376,7 +506,7 @@ export default function Home() {
         return () => {
             active = false
         }
-    }, [ready, bridge, firstAutoclicker, thousandCats])
+    }, [ready, bridge, earnedIds])
 
     function sound(file: string) {
         if (!platformAudio || muted || paused || document.hidden) return
@@ -519,13 +649,13 @@ export default function Home() {
                         ? language === 'de'
                             ? 'Tippe auf die Katze!'
                             : 'Tap the cat!'
-                        : game.cats >= initial.prices[0]
+                        : game.cats >= shopPrice(game, 0)
                           ? language === 'de'
                               ? 'Kaufe den ersten Autoclicker im Shop.'
                               : 'Buy your first autoclicker in the shop.'
                           : language === 'de'
-                            ? 'Sammle 25 Cats für den ersten Autoclicker.'
-                            : 'Earn 25 Cats for your first autoclicker.'}
+                            ? `Sammle ${formatCats(shopPrice(game, 0))} Cats für den ersten Autoclicker.`
+                            : `Earn ${formatCats(shopPrice(game, 0))} Cats for your first autoclicker.`}
                 </p>
             )}
             {!storageAvailable && (
@@ -542,7 +672,7 @@ export default function Home() {
                     <button
                         className="shop"
                         onClick={() => {
-                            setPage(0)
+                            shopScroll.current = 0
                             setScreen('shop')
                         }}
                     >
@@ -603,11 +733,19 @@ export default function Home() {
                             Leaderboard
                         </button>
                     )}
-                    <div className="items">
-                        {pages[page].map((item) => {
-                            const [label, buy, limit] = shops[item]
-                            const price = game.prices[item]
-                            const maxed = price > limit
+                    <div
+                        className="items"
+                        role="region"
+                        aria-label="Shop upgrades"
+                        tabIndex={0}
+                        ref={shopList}
+                        onScroll={(event) => {
+                            shopScroll.current = event.currentTarget.scrollTop
+                        }}
+                    >
+                        {shops.map(([label, buy], item) => {
+                            const price = shopPrice(game, item)
+                            const maxed = isMaxed(game, item)
                             return (
                                 <div
                                     key={item}
@@ -633,7 +771,9 @@ export default function Home() {
                                             setGame((state) =>
                                                 purchase(state, item)
                                             )
-                                            sound(`Buy${page + 1}`)
+                                            sound(
+                                                `Buy${Math.floor(item / 2) + 1}`
+                                            )
                                         }}
                                     >
                                         {maxed ? 'Maxed out' : buy}
@@ -642,24 +782,7 @@ export default function Home() {
                             )
                         })}
                     </div>
-                    {page > 0 && (
-                        <button
-                            className="icon previous"
-                            aria-label="Previous shop"
-                            onClick={() => setPage(page - 1)}
-                        >
-                            <img src={`${imageAssets}arrowL.png`} alt="" />
-                        </button>
-                    )}
-                    {page < pages.length - 1 && (
-                        <button
-                            className="icon next"
-                            aria-label="Next shop"
-                            onClick={() => setPage(page + 1)}
-                        >
-                            <img src={`${imageAssets}arrowR.png`} alt="" />
-                        </button>
-                    )}
+
                     <span className="shop-score" title={fullScore}>
                         {score}
                     </span>
@@ -691,22 +814,33 @@ export default function Home() {
                     <ul>
                         <li>Initial Release of the Web Version.</li>
                     </ul>
-                    <h2>Achievement rewards</h2>
+                    <h2>Achievements</h2>
+                    <p>
+                        {
+                            progress.filter(
+                                (entry) => entry.progress >= entry.target
+                            ).length
+                        }{' '}
+                        / {progress.length} unlocked
+                    </p>
                     <ul>
-                        <li>
-                            First Autoclicker: +
-                            {achievementRewards.first_autoclicker} Cats —{' '}
-                            {game.rewards?.first_autoclicker
-                                ? 'Received'
-                                : 'Locked'}
-                        </li>
-                        <li>
-                            A Thousand Cats: +{achievementRewards.thousand_cats}{' '}
-                            Cats —{' '}
-                            {game.rewards?.thousand_cats
-                                ? 'Received'
-                                : 'Locked'}
-                        </li>
+                        {progress.map(
+                            ({ id, name, description, progress, target }) => {
+                                const rewardId = id as AchievementId
+                                const reward = achievementRewards[rewardId]
+                                return (
+                                    <li key={id}>
+                                        <strong>{name}</strong> — {description}{' '}
+                                        {progress >= target
+                                            ? 'Unlocked'
+                                            : `(${wholeCats.format(progress)} / ${wholeCats.format(target)})`}
+                                        {reward
+                                            ? ` · +${reward} Cats${game.rewards?.[rewardId] ? ' received' : ''}`
+                                            : ''}
+                                    </li>
+                                )
+                            }
+                        )}
                     </ul>
                 </div>
             )}
