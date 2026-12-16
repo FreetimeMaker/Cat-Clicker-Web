@@ -235,7 +235,9 @@ button:disabled {
 }
 
 .bridge-leaderboard,
-.bridge-notice {
+.bridge-notice,
+.playgama-mute,
+.playgama-hint {
     position: absolute;
     bottom: 3.8%;
     font-size: clamp(0.875rem, 2cqw, 1.5rem);
@@ -247,6 +249,35 @@ button:disabled {
 }
 .bridge-leaderboard {
     right: 2%;
+}
+.bridge-leaderboard.bridge-leaderboard--shop {
+    bottom: auto;
+    top: 42%;
+    z-index: 1;
+}
+@media (max-aspect-ratio: 1 / 1) {
+    .bridge-leaderboard.bridge-leaderboard--shop {
+        top: auto;
+        bottom: 24%;
+    }
+}
+.playgama-mute {
+    left: 2%;
+}
+.playgama-hint {
+    inset: 67% 14% auto;
+    margin: 0;
+    text-align: center;
+    pointer-events: none;
+}
+@media (max-width: 500px) {
+    .bridge-leaderboard,
+    .playgama-mute {
+        bottom: 15%;
+    }
+    .playgama-hint {
+        inset-inline: 8%;
+    }
 }
 .bridge-notice {
     left: 2%;

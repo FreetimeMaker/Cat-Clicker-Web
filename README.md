@@ -25,5 +25,3 @@ Open [http://localhost:3000](http://localhost:3000). Local mode cannot verify na
 npm run typecheck
 npm run build
 ```
-
-Serve `out/` from an HTTP origin root to preview the static production export. For portal submission, package the contents of `out/`, with `index.html` and `playgama-bridge-config.json` at the archive root. Verify the build on each target portal before submitting. Add native platform IDs or SaaS configuration to `public/playgama-bridge-config.json` where required; no SaaS leaderboard is configured by default. The game UI is currently English-only and ad placements are not configured.

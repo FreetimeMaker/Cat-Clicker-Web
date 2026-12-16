@@ -15,7 +15,14 @@ type Save = {
     click: number
     rate: number
     prices: number[]
+    rewards?: Partial<Record<AchievementId, boolean>>
 }
+
+const achievementRewards = {
+    first_autoclicker: 25,
+    thousand_cats: 100,
+} as const
+type AchievementId = keyof typeof achievementRewards
 const initial: Save = {
     cats: 0,
     total: 0,
@@ -145,6 +152,9 @@ export default function Home() {
     const [entries, setEntries] = useState<LeaderboardEntry[]>([])
     const [boardStatus, setBoardStatus] = useState('')
     const [boardBusy, setBoardBusy] = useState(false)
+    const leaderboardReturn = useRef<'game' | 'shop'>('game')
+    const lastSubmittedScore = useRef(0)
+    const scoreSubmission = useRef<Promise<void> | undefined>(undefined)
     const activeAudio = useRef(new Set<HTMLAudioElement>())
     const readySent = useRef(false)
     const unlocked = useRef(new Set<string>())
@@ -235,6 +245,7 @@ export default function Home() {
             if (value) stopAudio()
         }
         const audioState = (enabled: boolean) => {
+            setPlatformAudio(enabled)
             if (!enabled) stopAudio()
         }
         const visibility = () => {
@@ -256,6 +267,7 @@ export default function Home() {
         latestSave.current = game
     }, [game])
 
+    const saveNow = useRef<(() => void) | undefined>(undefined)
     useEffect(() => {
         if (!ready || !bridge || !storageAvailable) return
         const storage = bridge.storage
@@ -275,10 +287,12 @@ export default function Home() {
                     pending = false
                 })
         }
+        saveNow.current = save
         const timer = window.setInterval(save, 15000)
         window.addEventListener('pagehide', save)
         document.addEventListener('visibilitychange', save)
         return () => {
+            saveNow.current = undefined
             window.clearInterval(timer)
             window.removeEventListener('pagehide', save)
             document.removeEventListener('visibilitychange', save)
@@ -314,8 +328,30 @@ export default function Home() {
         }
     }, [ready, paused, game.rate])
 
+    useEffect(() => {
+        if (game.rewards) saveNow.current?.()
+    }, [game.rewards])
+
     const firstAutoclicker = game.prices[0] > initial.prices[0]
     const thousandCats = game.total >= 1000
+    useEffect(() => {
+        if (!ready || (!firstAutoclicker && !thousandCats)) return
+        setGame((current) => {
+            const rewards = { ...current.rewards }
+            let bonus = 0
+            for (const [id, reached] of [
+                ['first_autoclicker', firstAutoclicker],
+                ['thousand_cats', thousandCats],
+            ] as const) {
+                if (!reached || rewards[id] === true) continue
+                rewards[id] = true
+                bonus += achievementRewards[id]
+            }
+            return bonus
+                ? { ...current, rewards, cats: current.cats + bonus }
+                : current
+        })
+    }, [ready, firstAutoclicker, thousandCats])
     useEffect(() => {
         if (!ready || !bridge || (!firstAutoclicker && !thousandCats)) return
         const sdk = bridge
@@ -344,7 +380,7 @@ export default function Home() {
 
     function sound(file: string) {
         if (!platformAudio || muted || paused || document.hidden) return
-        const clip = new Audio(`${soundAssets}${file}.wav`)
+        const clip = new Audio(`${soundAssets}${file}.mp3`)
         activeAudio.current.add(clip)
         const done = () => {
             activeAudio.current.delete(clip)
@@ -366,8 +402,43 @@ export default function Home() {
                 .catch(() => {})
     }
 
+    async function submitLeaderboardScore() {
+        const board = bridge?.leaderboards
+        const score = Math.floor(game.total)
+        if (
+            !board ||
+            board.type === 'not_available' ||
+            !Number.isSafeInteger(score) ||
+            score <= lastSubmittedScore.current
+        )
+            return
+        const previous = scoreSubmission.current
+        const submission = (previous ?? Promise.resolve())
+            .catch(() => {})
+            .then(async () => {
+                if (score <= lastSubmittedScore.current) return
+                await board.setScore(leaderboardId, score)
+                lastSubmittedScore.current = score
+            })
+        scoreSubmission.current = submission
+        try {
+            await submission
+        } finally {
+            if (scoreSubmission.current === submission)
+                scoreSubmission.current = undefined
+        }
+    }
+
     function closeScreen() {
+        if (screen === 'leaderboard') {
+            setScreen(leaderboardReturn.current)
+            return
+        }
         setScreen('game')
+        if (screen === 'shop')
+            void submitLeaderboardScore().catch(() => {
+                // A failed submission can be retried at the next sync point.
+            })
         if (
             screen === 'shop' &&
             firstAutoclicker &&
@@ -386,13 +457,13 @@ export default function Home() {
         )
             return
         const board = bridge.leaderboards
+        leaderboardReturn.current = screen === 'shop' ? 'shop' : 'game'
         setScreen('leaderboard')
         setBoardBusy(true)
         setBoardStatus('Loading…')
         setEntries([])
         try {
-            if (game.total >= 1)
-                await board.setScore(leaderboardId, Math.floor(game.total))
+            await submitLeaderboardScore()
             if (board.type === 'in_game')
                 setEntries((await board.getEntries(leaderboardId)).slice(0, 10))
             if (board.type === 'native_popup')
@@ -428,12 +499,13 @@ export default function Home() {
             className={`game game--${screen}`}
             aria-label="Cat Clicker"
             inert={paused}
-            lang={language}
+
             onContextMenu={(event) => event.preventDefault()}
         >
             {screen === 'game' && (
                 <button
                     className="playgama-mute"
+                    lang={language}
                     type="button"
                     aria-pressed={muted}
                     onClick={toggleMute}
@@ -442,7 +514,7 @@ export default function Home() {
                 </button>
             )}
             {screen === 'game' && !firstAutoclicker && (
-                <p className="playgama-hint">
+                <p className="playgama-hint" lang={language}>
                     {game.total < 1
                         ? language === 'de'
                             ? 'Tippe auf die Katze!'
@@ -522,6 +594,15 @@ export default function Home() {
             )}
             {screen === 'shop' && (
                 <>
+                    {bridge && bridge.leaderboards.type !== 'not_available' && (
+                        <button
+                            className="bridge-leaderboard bridge-leaderboard--shop"
+                            disabled={boardBusy}
+                            onClick={() => void openLeaderboard()}
+                        >
+                            Leaderboard
+                        </button>
+                    )}
                     <div className="items">
                         {pages[page].map((item) => {
                             const [label, buy, limit] = shops[item]
@@ -609,6 +690,23 @@ export default function Home() {
                     <h2>Changed</h2>
                     <ul>
                         <li>Initial Release of the Web Version.</li>
+                    </ul>
+                    <h2>Achievement rewards</h2>
+                    <ul>
+                        <li>
+                            First Autoclicker: +
+                            {achievementRewards.first_autoclicker} Cats —{' '}
+                            {game.rewards?.first_autoclicker
+                                ? 'Received'
+                                : 'Locked'}
+                        </li>
+                        <li>
+                            A Thousand Cats: +{achievementRewards.thousand_cats}{' '}
+                            Cats —{' '}
+                            {game.rewards?.thousand_cats
+                                ? 'Received'
+                                : 'Locked'}
+                        </li>
                     </ul>
                 </div>
             )}
