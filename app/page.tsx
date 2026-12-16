@@ -40,8 +40,8 @@ const initial: Save = {
     prices: [25, 100, 400, 400, 800, 1600],
 }
 const storageKey = 'cat-clicker'
-const imageAssets = '/assets/images/'
-const soundAssets = '/assets/sounds/'
+const imageAssets = './assets/images/'
+const soundAssets = './assets/sounds/'
 const maxUnlockPrice = Number.MAX_SAFE_INTEGER
 const catUpgradeItem = 2
 const shops = [

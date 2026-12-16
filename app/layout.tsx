@@ -29,7 +29,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     return (
         <html lang="en">
             <head>
-                <script src="/playgama-bridge.js" />
+                <script src="./playgama-bridge.js" />
             </head>
             <body>{children}</body>
         </html>
