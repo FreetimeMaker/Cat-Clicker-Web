@@ -398,3 +398,139 @@ button:disabled {
 .game--achievements .changes {
     font-size: clamp(0.95rem, 3cqw, 1.75rem);
 }
+
+.round-progress {
+    position: absolute;
+    top: 22%;
+    left: 50%;
+    width: min(55%, 24rem);
+    transform: translateX(-50%);
+    display: grid;
+    justify-items: center;
+    gap: 0.2rem;
+    z-index: 2;
+    font-size: clamp(0.75rem, 1.8cqw, 1.1rem);
+    text-shadow: 0 1px 3px #000;
+    text-align: center;
+}
+.round-progress progress {
+    width: 100%;
+    accent-color: #eaa8ff;
+}
+.round-progress button,
+.prestige-confirm button {
+    background: #f6e5ff;
+    color: #301a3a;
+    border: 0;
+    border-radius: 0.35rem;
+    padding: 0.35em 0.65em;
+}
+.prestige-confirm {
+    position: absolute;
+    z-index: 4;
+    inset: 15% 8%;
+    overflow: auto;
+    background: #301a3a;
+    border-radius: 0.6rem;
+    padding: 1rem;
+    text-align: center;
+}
+.upgrade-preview {
+    margin: 0 0 0.35em;
+    font-size: 0.85em;
+    text-shadow: 0 1px 4px #000;
+}
+
+.game--prestige .changes {
+    inset-inline: 8%;
+    text-align: center;
+    font-size: clamp(0.8rem, 2.4cqw, 1.4rem);
+}
+.prestige-summary {
+    opacity: 0.85;
+}
+.prestige-tree ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+.prestige-branches {
+    display: flex;
+    justify-content: center;
+}
+.prestige-tree li {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+.prestige-tree li > ul {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.6rem;
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 2px solid #eaa8ff66;
+}
+.prestige-node {
+    position: static;
+    transform: none;
+    display: grid;
+    gap: 0.15em;
+    width: clamp(7rem, 20cqw, 12rem);
+    height: auto;
+    padding: 0.45em 0.6em;
+    border: 2px solid #eaa8ff;
+    border-radius: 0.5rem;
+    background: #301a3a;
+    color: #f6e5ff;
+    font-size: inherit;
+}
+.prestige-node span,
+.prestige-node small {
+    font-size: 0.8em;
+}
+.prestige-node--unlocked {
+    background: #eaa8ff;
+    color: #301a3a;
+}
+.prestige-node--locked {
+    opacity: 0.5;
+}
+.prestige-node--available {
+    box-shadow: 0 0 0.6rem #eaa8ff;
+    cursor: pointer;
+}
+.prestige-reset {
+    position: static;
+    transform: none;
+    width: auto;
+    height: auto;
+    margin-top: 1rem;
+    padding: 0.35em 0.65em;
+    background: #f6e5ff;
+    color: #301a3a;
+    border: 0;
+    border-radius: 0.35rem;
+}
+
+.level-bar {
+    position: absolute;
+    top: 30%;
+    right: 2%;
+    width: 22%;
+    display: grid;
+    gap: 0.2rem;
+    z-index: 2;
+    font-size: clamp(0.7rem, 1.6cqw, 1.05rem);
+    text-align: center;
+    text-shadow: 0 1px 3px #000;
+}
+.level-bar label {
+    font-weight: bold;
+}
+.level-bar progress {
+    width: 100%;
+    height: 0.8em;
+    accent-color: #ffe26c;
+}
