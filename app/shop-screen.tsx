@@ -37,7 +37,7 @@ type Props = Pick<
     | 'sound'
     | 'score'
     | 'fullScore'
->
+> & { embedded?: boolean }
 
 export function ShopScreen({
     game,
@@ -52,6 +52,7 @@ export function ShopScreen({
     sound,
     score,
     fullScore,
+    embedded = false,
 }: Props) {
     const [amount, setAmount] = useState<(typeof buyAmounts)[number]>(1)
     const counts = generatorCounts(game)
@@ -67,19 +68,23 @@ export function ShopScreen({
                 role="region"
                 aria-label="Shop"
                 tabIndex={0}
-                ref={shopList}
+                ref={embedded ? undefined : shopList}
                 onScroll={(event) => {
                     shopScroll.current = event.currentTarget.scrollTop
                 }}
             >
                 <header className="shop-header">
-                    <button
-                        className="icon close"
-                        aria-label="Close shop"
-                        onClick={closeScreen}
-                    >
-                        <img src={`${imageAssets}close.png`} alt="" />
-                    </button>
+                    {embedded ? (
+                        <h2>Store</h2>
+                    ) : (
+                        <button
+                            className="icon close"
+                            aria-label="Close shop"
+                            onClick={closeScreen}
+                        >
+                            <img src={`${imageAssets}close.png`} alt="" />
+                        </button>
+                    )}
                 </header>
                 {bridge && bridge.leaderboards.type !== 'not_available' && (
                     <button
