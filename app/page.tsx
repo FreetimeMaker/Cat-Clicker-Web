@@ -20,6 +20,9 @@ import {
     prestigePoints,
     levelProgress,
     maxLevel,
+    levelBonus,
+    levelMilestoneMultiplier,
+    effectiveRate,
 } from './game-model'
 
 export default function Home() {
@@ -33,7 +36,6 @@ export default function Home() {
         storageAvailable,
         paused,
         muted,
-        language,
         entries,
         boardStatus,
         boardBusy,
@@ -44,6 +46,8 @@ export default function Home() {
         setVisitor,
         confirmPrestige,
         setConfirmPrestige,
+        offlineGain,
+        setOfflineGain,
         firstAutoclicker,
         toggleMute,
         closeScreen,
@@ -57,6 +61,7 @@ export default function Home() {
     } = controller
 
     const level = levelProgress(game.total)
+    const bonus = levelBonus(level.level)
 
     if (!ready)
         return startupError ? (
@@ -76,31 +81,23 @@ export default function Home() {
             {screen === 'game' && (
                 <button
                     className="playgama-mute"
-                    lang={language}
                     type="button"
                     aria-pressed={muted}
                     onClick={toggleMute}
                 >
-                    {language === 'de' ? 'Stumm' : 'Mute'}
+                    Mute
                 </button>
             )}
             {screen === 'game' && !firstAutoclicker && (
                 <p
                     className="playgama-hint"
-                    lang={language}
                     style={{ top: `${52 + height / 9}%` }}
                 >
                     {game.total < 1
-                        ? language === 'de'
-                            ? 'Tippe auf die Katze!'
-                            : 'Tap the cat!'
+                        ? 'Tap the cat!'
                         : game.cats >= shopPrice(game, 0)
-                          ? language === 'de'
-                              ? 'Kaufe den ersten Autoclicker im Shop.'
-                              : 'Buy your first autoclicker in the shop.'
-                          : language === 'de'
-                            ? `Sammle ${formatCats(shopPrice(game, 0))} Cats für den ersten Autoclicker.`
-                            : `Earn ${formatCats(shopPrice(game, 0))} Cats for your first autoclicker.`}
+                          ? 'Buy your first autoclicker in the shop.'
+                          : `Earn ${formatCats(shopPrice(game, 0))} Cats for your first autoclicker.`}
                 </p>
             )}
             {!storageAvailable && (
@@ -115,11 +112,19 @@ export default function Home() {
                         {score}
                     </span>
                     <div className="level-bar">
+                        <span className="income">
+                            {formatCats(effectiveRate(game))} Cats/s ·{' '}
+                            {formatCats(effectiveClick(game))} Cats/click
+                        </span>
                         <label htmlFor="level-progress">
                             Level {level.level}
-                            {level.level > 1 &&
-                                ` · +${level.level - 1} Cats/click`}
                         </label>
+                        <span
+                            className="level-bonus"
+                            title={`+${bonus.percent}% from levels, ×${levelMilestoneMultiplier} per milestone (${bonus.milestones} reached)`}
+                        >
+                            ×{bonus.multiplier.toFixed(2)} Cats
+                        </span>
                         <progress
                             id="level-progress"
                             max={level.needed || 1}
@@ -130,6 +135,12 @@ export default function Home() {
                                 ? 'Max level'
                                 : `${formatCats(level.remaining)} Cats to level ${level.level + 1}`}
                         </small>
+                        {level.level < maxLevel && (
+                            <small className="level-milestone">
+                                Milestone ×{levelMilestoneMultiplier} at level{' '}
+                                {bonus.nextMilestone}
+                            </small>
+                        )}
                     </div>
                     <button
                         className="shop"
@@ -213,6 +224,22 @@ export default function Home() {
                             </span>
                         )}
                     </aside>
+                    {offlineGain > 0 && (
+                        <section
+                            className="prestige-confirm offline-earnings"
+                            role="dialog"
+                            aria-label="Offline earnings"
+                        >
+                            <h2>Welcome back!</h2>
+                            <p>
+                                Your cats kept working while you were away and
+                                collected {formatCats(offlineGain)} Cats.
+                            </p>
+                            <button onClick={() => setOfflineGain(0)}>
+                                Collect
+                            </button>
+                        </section>
+                    )}
                     {confirmPrestige && (
                         <section
                             className="prestige-confirm"
@@ -223,9 +250,9 @@ export default function Home() {
                                 Start over with{' '}
                                 {1 + Math.min(10, (game.prestige ?? 0) + 1)}{' '}
                                 base Cats per click and 1 new prestige tree
-                                point. Your balance, upgrades and current cat
-                                reset. Achievements, prestige tree and lifetime
-                                score stay.
+                                point. Your balance, upgrades, generators and
+                                current cat reset. Achievements, prestige tree
+                                and lifetime score stay.
                                 {startingCats(game.prestigeNodes) > 0 &&
                                     ` You start with ${formatCats(startingCats(game.prestigeNodes))} Cats.`}
                             </p>

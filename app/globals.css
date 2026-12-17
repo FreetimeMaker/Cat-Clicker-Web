@@ -12,6 +12,7 @@ body {
 }
 body:has(.game--shop),
 body:has(.game--achievements),
+body:has(.game--prestige),
 body:has(.game--changelog) {
     --screen-tint: rgb(255 0 0 / 39.2%);
     background-image:
@@ -23,6 +24,9 @@ body:has(.game--achievements) {
 }
 body:has(.game--shop) {
     --screen-tint: rgb(95 35 130 / 60%);
+}
+body:has(.game--prestige) {
+    --screen-tint: rgb(60 20 90 / 55%);
 }
 .game {
     width: min(100vw, 177.78dvh);
@@ -442,7 +446,8 @@ button:disabled {
 }
 
 .game--prestige .changes {
-    inset-inline: 8%;
+    /* Same side margins as the other screens so the close button stays clear. */
+    inset-inline: 14%;
     text-align: center;
     font-size: clamp(0.8rem, 2.4cqw, 1.4rem);
 }
@@ -533,4 +538,86 @@ button:disabled {
     width: 100%;
     height: 0.8em;
     accent-color: #ffe26c;
+}
+.level-bonus {
+    color: #ffe26c;
+    font-weight: bold;
+}
+.level-milestone {
+    opacity: 0.8;
+}
+
+.income {
+    font-weight: bold;
+}
+.offline-earnings {
+    inset: 25% 20%;
+}
+.generators,
+.upgrades-heading {
+    text-align: center;
+}
+.generators h2,
+.upgrades-heading {
+    margin: 0.5rem 0;
+    font-size: clamp(1rem, 3.5cqw, 2rem);
+}
+.generator-amounts {
+    display: flex;
+    justify-content: center;
+    gap: 0.4rem;
+    margin-bottom: 0.6rem;
+}
+.generator-amounts button,
+.generator button {
+    border: 1px solid #bbb;
+    border-radius: 0.35rem;
+    background: #f5f5f5;
+    color: #323232;
+    padding: 0.35em 0.7em;
+}
+.generator-amounts button[aria-checked='true'] {
+    background: #eaa8ff;
+    color: #301a3a;
+    border-color: #301a3a;
+}
+.generators ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+.generator {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    background: #301a3acc;
+    text-align: left;
+    font-size: clamp(0.8rem, 2.2cqw, 1.3rem);
+}
+.generator-info {
+    display: grid;
+    gap: 0.1em;
+}
+.generator-info small {
+    opacity: 0.85;
+}
+.generator-owned {
+    color: #ffe26c;
+}
+.generator button {
+    flex: none;
+    min-width: 7em;
+}
+.generator button:disabled {
+    opacity: 0.5;
+}
+.generator--hidden {
+    justify-content: center;
+    opacity: 0.6;
+    font-style: italic;
 }

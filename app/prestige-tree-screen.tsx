@@ -22,17 +22,21 @@ export function PrestigeTreeScreen({ game, setGame }: Props) {
     const owned = game.prestigeNodes ?? []
     const points = prestigePoints(game)
 
+    // An upgrade only appears once the upgrade it requires has been bought.
+    function visibleChildren(parent: PrestigeNode | null) {
+        if (parent && !owned.includes(parent)) return []
+        return children(parent)
+    }
+
     function renderNode(id: PrestigeNode) {
         const node = prestigeTree[id]
         const unlocked = owned.includes(id)
-        const reachable = !node.parent || owned.includes(node.parent)
-        const affordable = points >= node.cost
         const state = unlocked
             ? 'unlocked'
-            : reachable && affordable
+            : points >= node.cost
               ? 'available'
               : 'locked'
-        const next = children(id)
+        const next = visibleChildren(id)
         return (
             <li key={id}>
                 <button
@@ -48,9 +52,7 @@ export function PrestigeTreeScreen({ game, setGame }: Props) {
                     <small>
                         {unlocked
                             ? 'Unlocked'
-                            : !reachable
-                              ? `Requires ${prestigeTree[node.parent!].name}`
-                              : `${node.cost} point${node.cost === 1 ? '' : 's'}`}
+                            : `${node.cost} point${node.cost === 1 ? '' : 's'}`}
                     </small>
                 </button>
                 {next.length > 0 && <ul>{next.map(renderNode)}</ul>}
@@ -65,9 +67,7 @@ export function PrestigeTreeScreen({ game, setGame }: Props) {
                 {points} / {game.prestige ?? 0} prestige points available
             </p>
             {(game.prestige ?? 0) === 0 && (
-                <p>
-                    Collect every cat and prestige to earn your first point.
-                </p>
+                <p>Collect every cat and prestige to earn your first point.</p>
             )}
             <p className="prestige-summary">
                 {formatCats(effectiveClick(game))} Cats/click ·{' '}
@@ -75,7 +75,9 @@ export function PrestigeTreeScreen({ game, setGame }: Props) {
                 {startingCats(owned) > 0 &&
                     ` · ${formatCats(startingCats(owned))} starting Cats`}
             </p>
-            <ul className="prestige-branches">{children(null).map(renderNode)}</ul>
+            <ul className="prestige-branches">
+                {visibleChildren(null).map(renderNode)}
+            </ul>
             {owned.length > 0 && (
                 <button
                     className="prestige-reset"

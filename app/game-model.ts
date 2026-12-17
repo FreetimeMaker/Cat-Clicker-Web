@@ -11,6 +11,8 @@ export type Save = {
     autoclickRemainder: number
     prices: number[]
     rewards?: Partial<Record<AchievementId, boolean>>
+    generators?: number[]
+    lastSeen?: number
 }
 
 export const achievementRewards = {
@@ -278,10 +280,14 @@ export function startingCats(nodes: readonly PrestigeNode[] = []) {
     return nodes.reduce((sum, id) => sum + prestigeTree[id].start, 0)
 }
 
-export const maxLevel = 100
 const levelThresholds = [0]
-for (let level = 1; level < maxLevel; level++)
-    levelThresholds.push(Math.ceil(50 * 1.6 ** (level - 1)))
+// Stop adding levels once the next threshold could no longer be reached.
+for (let level = 1; ; level++) {
+    const threshold = Math.ceil(50 * 1.6 ** (level - 1))
+    if (threshold > maxCats) break
+    levelThresholds.push(threshold)
+}
+export const maxLevel = levelThresholds.length
 
 // Levels come from lifetime Cats, so they survive prestige and need no save data.
 export function levelProgress(total: number) {
@@ -297,28 +303,154 @@ export function levelProgress(total: number) {
     }
 }
 
-/** Each level above 1 adds +1 Cats per click. */
-export function levelClickBonus(game: Save) {
-    return levelProgress(game.total).level - 1
+export const levelPercentPerLevel = 2
+export const levelMilestoneEvery = 10
+export const levelMilestoneMultiplier = 1.5
+
+/**
+ * Idle-clicker style level bonus: every level adds +2% Cats, and every
+ * 10th level is a milestone that multiplies all Cats by 1.5.
+ */
+export function levelBonus(level: number) {
+    const percent = (level - 1) * levelPercentPerLevel
+    const milestones = Math.floor((level - 1) / levelMilestoneEvery)
+    const multiplier =
+        (1 + percent / 100) * levelMilestoneMultiplier ** milestones
+    const nextMilestone = (milestones + 1) * levelMilestoneEvery + 1
+    return { percent, milestones, multiplier, nextMilestone }
+}
+
+function applyMultiplier(value: number, multiplier: number, limit: number) {
+    return Math.min(limit, Math.floor(value * multiplier))
+}
+
+export const generators = [
+    { name: 'Yarn Ball', cost: 150, rate: 1 },
+    { name: 'Scratching Post', cost: 1_800, rate: 9 },
+    { name: 'Kitten Nursery', cost: 21_000, rate: 75 },
+    { name: 'Cat Café', cost: 250_000, rate: 600 },
+    { name: 'Catnip Farm', cost: 3_000_000, rate: 5_000 },
+    { name: 'Cat Shelter', cost: 36_000_000, rate: 40_000 },
+    { name: 'Whisker Factory', cost: 430_000_000, rate: 330_000 },
+    { name: 'Moon Cattery', cost: 5_200_000_000, rate: 2_700_000 },
+] as const
+export const generatorCostGrowth = 1.15
+export const generatorMilestones = [10, 25, 50, 100, 150, 200, 300, 400, 500]
+
+export function generatorCounts(game: Save) {
+    return generators.map((_, index) => game.generators?.[index] ?? 0)
+}
+
+export function restoreGenerators(value: unknown) {
+    return generators.map((_, index) => {
+        const count = Array.isArray(value) ? value[index] : 0
+        return Number.isSafeInteger(count) && count > 0 ? count : 0
+    })
+}
+
+export function generatorUnitPrice(index: number, owned: number) {
+    return Math.min(
+        maxCats,
+        Math.ceil(generators[index].cost * generatorCostGrowth ** owned)
+    )
+}
+
+/** Price of the next `amount` units, or how many are affordable when amount is 'max'. */
+export function generatorBulk(
+    game: Save,
+    index: number,
+    amount: number | 'max'
+) {
+    let owned = generatorCounts(game)[index]
+    let count = 0
+    let price = 0
+    const limit = amount === 'max' ? 1_000 : amount
+    while (count < limit) {
+        const next = generatorUnitPrice(index, owned)
+        if (amount === 'max' && price + next > game.cats) break
+        price += next
+        owned++
+        count++
+    }
+    if (amount === 'max' && count === 0)
+        price = generatorUnitPrice(index, owned)
+    return { count: Math.max(count, amount === 'max' ? 1 : count), price }
+}
+
+export function generatorMultiplier(owned: number) {
+    return 2 ** generatorMilestones.filter((m) => owned >= m).length
+}
+
+export function nextGeneratorMilestone(owned: number) {
+    return generatorMilestones.find((m) => owned < m)
+}
+
+export function generatorRates(game: Save) {
+    return generatorCounts(game).map(
+        (owned, index) =>
+            owned * generators[index].rate * generatorMultiplier(owned)
+    )
+}
+
+export function generatorRevealed(game: Save, index: number) {
+    const counts = generatorCounts(game)
+    return (
+        index === 0 ||
+        counts[index] > 0 ||
+        counts[index - 1] > 0 ||
+        game.total >= generators[index].cost / 2
+    )
+}
+
+export function buyGenerator(
+    game: Save,
+    index: number,
+    amount: number | 'max'
+): Save {
+    if (!generators[index] || !generatorRevealed(game, index)) return game
+    const { count, price } = generatorBulk(game, index, amount)
+    if (!Number.isSafeInteger(price) || price > game.cats) return game
+    const counts = generatorCounts(game)
+    counts[index] += count
+    return { ...game, cats: game.cats - price, generators: counts }
+}
+
+export const offlineEfficiency = 0.5
+export const offlineCapMs = 8 * 60 * 60 * 1000
+
+/** Idle income for time spent away, at reduced efficiency and capped at 8 hours. */
+export function offlineEarnings(game: Save, now: number) {
+    if (!Number.isSafeInteger(game.lastSeen) || game.lastSeen! >= now) return 0
+    const elapsed = Math.min(now - game.lastSeen!, offlineCapMs)
+    return Math.floor(
+        (effectiveRate(game) * elapsed * offlineEfficiency) /
+            millisecondsPerSecond
+    )
+}
+
+function prestigeSum(game: Save, stat: 'click' | 'rate') {
+    return (game.prestigeNodes ?? []).reduce(
+        (sum, id) => sum + prestigeTree[id][stat],
+        0
+    )
 }
 
 export function effectiveClick(game: Save) {
-    return addCats(
-        addCats(game.click, levelClickBonus(game)),
-        (game.prestigeNodes ?? []).reduce(
-            (sum, id) => sum + prestigeTree[id].click,
-            0
-        )
+    return applyMultiplier(
+        addCats(game.click, prestigeSum(game, 'click')),
+        levelBonus(levelProgress(game.total).level).multiplier,
+        maxCats
     )
 }
 
 export function effectiveRate(game: Save) {
-    return (
-        game.rate +
-        (game.prestigeNodes ?? []).reduce(
-            (sum, id) => sum + prestigeTree[id].rate,
-            0
-        )
+    return applyMultiplier(
+        addCats(
+            game.rate + prestigeSum(game, 'rate'),
+            generatorRates(game).reduce((sum, rate) => sum + rate, 0)
+        ),
+        levelBonus(levelProgress(game.total).level).multiplier,
+        Math.floor(maxCats / (millisecondsPerSecond + 1))
     )
 }
 

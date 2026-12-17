@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { useCatClicker } from './use-cat-clicker'
 import {
     imageAssets,
@@ -8,7 +9,19 @@ import {
     formatCats,
     wholeCats,
     catUpgradeItem,
+    generators,
+    generatorCounts,
+    generatorRates,
+    generatorBulk,
+    generatorRevealed,
+    generatorMultiplier,
+    nextGeneratorMilestone,
+    buyGenerator,
+    levelBonus,
+    levelProgress,
 } from './game-model'
+
+const buyAmounts = [1, 10, 'max'] as const
 
 type Props = Pick<
     ReturnType<typeof useCatClicker>,
@@ -40,6 +53,13 @@ export function ShopScreen({
     score,
     fullScore,
 }: Props) {
+    const [amount, setAmount] = useState<(typeof buyAmounts)[number]>(1)
+    const counts = generatorCounts(game)
+    const rates = generatorRates(game)
+    const multiplier = levelBonus(levelProgress(game.total).level).multiplier
+    const firstHidden = generators.findIndex(
+        (_, index) => !generatorRevealed(game, index)
+    )
     return (
         <>
             <div
@@ -70,6 +90,93 @@ export function ShopScreen({
                         Leaderboard
                     </button>
                 )}
+                <section className="generators" aria-label="Cat generators">
+                    <h2>Cat Generators</h2>
+                    <div
+                        className="generator-amounts"
+                        role="radiogroup"
+                        aria-label="Buy amount"
+                    >
+                        {buyAmounts.map((option) => (
+                            <button
+                                key={option}
+                                role="radio"
+                                aria-checked={amount === option}
+                                onClick={() => setAmount(option)}
+                            >
+                                {option === 'max' ? 'Max' : `×${option}`}
+                            </button>
+                        ))}
+                    </div>
+                    <ul>
+                        {generators.map((generator, index) => {
+                            if (!generatorRevealed(game, index))
+                                return index === firstHidden ? (
+                                    <li
+                                        key={index}
+                                        className="generator generator--hidden"
+                                    >
+                                        ??? · unlocks at{' '}
+                                        {formatCats(generator.cost / 2)} total
+                                        Cats
+                                    </li>
+                                ) : null
+                            const owned = counts[index]
+                            const bulk = generatorBulk(game, index, amount)
+                            const milestone = nextGeneratorMilestone(owned)
+                            return (
+                                <li key={index} className="generator">
+                                    <div className="generator-info">
+                                        <strong>
+                                            {generator.name}{' '}
+                                            <span className="generator-owned">
+                                                {owned}
+                                            </span>
+                                        </strong>
+                                        <small>
+                                            {formatCats(
+                                                generator.rate *
+                                                    generatorMultiplier(owned)
+                                            )}{' '}
+                                            Cats/s each ·{' '}
+                                            {formatCats(
+                                                rates[index] * multiplier
+                                            )}{' '}
+                                            Cats/s total
+                                        </small>
+                                        {milestone && (
+                                            <small>
+                                                Production ×2 at {milestone}{' '}
+                                                owned
+                                            </small>
+                                        )}
+                                    </div>
+                                    <button
+                                        disabled={
+                                            !ready || bulk.price > game.cats
+                                        }
+                                        title={`${wholeCats.format(bulk.price)} Cats`}
+                                        onClick={() => {
+                                            setGame((state) =>
+                                                buyGenerator(
+                                                    state,
+                                                    index,
+                                                    amount
+                                                )
+                                            )
+                                            sound('Buy1')
+                                        }}
+                                    >
+                                        Buy {bulk.count}
+                                        <br />
+                                        {formatCats(bulk.price)} Cats
+                                    </button>
+                                </li>
+                            )
+                        })}
+                    </ul>
+                </section>
+                <h2 className="upgrades-heading">Upgrades</h2>
                 <div className="items">
                     {shops.map(([label, buy], item) => {
                         const price = shopPrice(game, item)

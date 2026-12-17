@@ -24,6 +24,9 @@ import {
     accrue,
     effectiveRate,
     restorePrestigeNodes,
+    restoreGenerators,
+    offlineEarnings,
+    earn,
     formatCats,
     wholeCats,
     shops,
@@ -41,6 +44,7 @@ export function useCatClicker() {
         'waiting'
     )
     const [confirmPrestige, setConfirmPrestige] = useState(false)
+    const [offlineGain, setOfflineGain] = useState(0)
     const visitorClock = useRef({ phase: visitor, remaining: 45_000 })
     const latestSave = useRef(initial)
     const [ready, setReady] = useState(false)
@@ -50,7 +54,6 @@ export function useCatClicker() {
     const [paused, setPaused] = useState(false)
     const [muted, setMuted] = useState(false)
     const [platformAudio, setPlatformAudio] = useState(true)
-    const [language, setLanguage] = useState<'en' | 'de'>('en')
     const [entries, setEntries] = useState<LeaderboardEntry[]>([])
     const [boardStatus, setBoardStatus] = useState('')
     const [boardBusy, setBoardBusy] = useState(false)
@@ -84,9 +87,6 @@ export function useCatClicker() {
                 .catch(() => null)
             const data = stored?.[0]
             if (!active) return
-            setLanguage(
-                sdk.platform.language?.split(/[-_]/)[0] === 'de' ? 'de' : 'en'
-            )
             setMuted(stored?.[1] === 'true')
             setPlatformAudio(sdk.platform.isAudioEnabled)
             sdk.setGameLoadingProgress(50)
@@ -134,6 +134,7 @@ export function useCatClicker() {
                             saved.prestigeNodes,
                             prestige
                         ),
+                        generators: restoreGenerators(saved.generators),
                         cats,
                         total,
                         autoclickRemainder:
@@ -152,8 +153,25 @@ export function useCatClicker() {
                             ])
                         ),
                     }
-                    latestSave.current = restored
-                    setGame(restored)
+                    const away = offlineEarnings(restored, Date.now())
+                    const welcomed = earn(restored, away)
+                    if (welcomed !== restored) {
+                        setOfflineGain(away)
+                        // Persist right away so a quick reload cannot pay out twice.
+                        void sdk.storage
+                            .set(
+                                [storageKey],
+                                [
+                                    JSON.stringify({
+                                        ...welcomed,
+                                        lastSeen: Date.now(),
+                                    }),
+                                ]
+                            )
+                            .catch(() => {})
+                    }
+                    latestSave.current = welcomed
+                    setGame(welcomed)
                 }
             } catch {
                 /* Ignore corrupt saves. */
@@ -225,8 +243,13 @@ export function useCatClicker() {
             const current = JSON.stringify(latestSave.current)
             if (current === saved || pending) return
             pending = true
+            // lastSeen lets the next session pay out offline earnings.
+            const stamped = JSON.stringify({
+                ...latestSave.current,
+                lastSeen: Date.now(),
+            })
             void storage
-                .set([storageKey], [current])
+                .set([storageKey], [stamped])
                 .then(() => {
                     saved = current
                 })
@@ -467,7 +490,6 @@ export function useCatClicker() {
         storageAvailable,
         paused,
         muted,
-        language,
         entries,
         boardStatus,
         boardBusy,
@@ -479,6 +501,8 @@ export function useCatClicker() {
         setVisitor,
         confirmPrestige,
         setConfirmPrestige,
+        offlineGain,
+        setOfflineGain,
         firstAutoclicker,
         progress,
         toggleMute,
