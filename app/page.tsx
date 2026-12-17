@@ -6,6 +6,7 @@ import { PrestigeTreeScreen } from './prestige-tree-screen'
 import { ResearchScreen } from './research-screen'
 
 import { useCatClicker } from './use-cat-clicker'
+import { version } from '../package.json'
 import {
     imageAssets,
     extensions,
@@ -119,7 +120,7 @@ export default function Home() {
                 )}
                 {screen === 'game' && (
                     <>
-                        <span className="version">V1.0.0</span>
+                        <span className="version">V{version}</span>
                         <span className="score" title={fullScore}>
                             {score}
                         </span>
@@ -369,6 +370,28 @@ export default function Home() {
                 )}
                 {screen === 'changelog' && (
                     <div className="changes">
+                        <h1>V1.1.0</h1>
+                        <h2>Added</h2>
+                        <ul>
+                            <li>
+                                Worlds: Crystal World, Whisker Lab, Catnip Mine
+                                and Moonbeam Farm with Gems, Research Points,
+                                Ore, Crops and automatic helpers.
+                            </li>
+                            <li>Prestige and a Prestige Tree.</li>
+                            <li>Cat generators in the shop.</li>
+                            <li>A level bar with milestone bonuses.</li>
+                            <li>A shop sidebar on large screens.</li>
+                            <li>New achievements.</li>
+                        </ul>
+                        <h2>Changed</h2>
+                        <ul>
+                            <li>Support for much larger Cat numbers.</li>
+                            <li>
+                                Ads now appear only after every third closed
+                                panel.
+                            </li>
+                        </ul>
                         <h1>V1.0.0</h1>
                         <h2>Changed</h2>
                         <ul>
