@@ -7,8 +7,10 @@ import {
     shopPrice,
     purchase,
     formatCats,
+    catsValue,
     wholeCats,
     catUpgradeItem,
+    clickUpgradeItem,
     generators,
     generatorCounts,
     generatorRates,
@@ -17,8 +19,7 @@ import {
     generatorMultiplier,
     nextGeneratorMilestone,
     buyGenerator,
-    levelBonus,
-    levelProgress,
+    incomeMultiplier,
 } from './game-model'
 
 const buyAmounts = [1, 10, 'max'] as const
@@ -54,10 +55,14 @@ export function ShopScreen({
     fullScore,
     embedded = false,
 }: Props) {
+    const showAdvanced =
+        catsValue(game.total).gte(100) ||
+        game.cat > 0 ||
+        (game.prestige ?? 0) > 0
     const [amount, setAmount] = useState<(typeof buyAmounts)[number]>(1)
     const counts = generatorCounts(game)
     const rates = generatorRates(game)
-    const multiplier = levelBonus(levelProgress(game.total).level).multiplier
+    const multiplier = incomeMultiplier(game)
     const firstHidden = generators.findIndex(
         (_, index) => !generatorRevealed(game, index)
     )
@@ -95,100 +100,119 @@ export function ShopScreen({
                         Leaderboard
                     </button>
                 )}
-                <section className="generators" aria-label="Cat generators">
-                    <h2>Cat Generators</h2>
-                    <div
-                        className="generator-amounts"
-                        role="radiogroup"
-                        aria-label="Buy amount"
-                    >
-                        {buyAmounts.map((option) => (
-                            <button
-                                key={option}
-                                role="radio"
-                                aria-checked={amount === option}
-                                onClick={() => setAmount(option)}
-                            >
-                                {option === 'max' ? 'Max' : `×${option}`}
-                            </button>
-                        ))}
-                    </div>
-                    <ul>
-                        {generators.map((generator, index) => {
-                            if (!generatorRevealed(game, index))
-                                return index === firstHidden ? (
-                                    <li
-                                        key={index}
-                                        className="generator generator--hidden"
-                                    >
-                                        ??? · unlocks at{' '}
-                                        {formatCats(generator.cost / 2)} total
-                                        Cats
-                                    </li>
-                                ) : null
-                            const owned = counts[index]
-                            const bulk = generatorBulk(game, index, amount)
-                            const milestone = nextGeneratorMilestone(owned)
-                            return (
-                                <li key={index} className="generator">
-                                    <div className="generator-info">
-                                        <strong>
-                                            {generator.name}{' '}
-                                            <span className="generator-owned">
-                                                {owned}
-                                            </span>
-                                        </strong>
-                                        <small>
-                                            {formatCats(
-                                                generator.rate *
-                                                    generatorMultiplier(owned)
-                                            )}{' '}
-                                            Cats/s each ·{' '}
-                                            {formatCats(
-                                                rates[index] * multiplier
-                                            )}{' '}
-                                            Cats/s total
-                                        </small>
-                                        {milestone && (
+                {showAdvanced && (
+                    <section className="generators" aria-label="Cat generators">
+                        <h2>Cat Generators</h2>
+                        <div
+                            className="generator-amounts"
+                            role="radiogroup"
+                            aria-label="Buy amount"
+                        >
+                            {buyAmounts.map((option) => (
+                                <button
+                                    key={option}
+                                    role="radio"
+                                    aria-checked={amount === option}
+                                    onClick={() => setAmount(option)}
+                                >
+                                    {option === 'max' ? 'Max' : `×${option}`}
+                                </button>
+                            ))}
+                        </div>
+                        <ul>
+                            {generators.map((generator, index) => {
+                                if (!generatorRevealed(game, index))
+                                    return index === firstHidden ? (
+                                        <li
+                                            key={index}
+                                            className="generator generator--hidden"
+                                        >
+                                            ??? · unlocks at{' '}
+                                            {formatCats(generator.cost / 2)}{' '}
+                                            total Cats
+                                        </li>
+                                    ) : null
+                                const owned = counts[index]
+                                const bulk = generatorBulk(game, index, amount)
+                                const milestone = nextGeneratorMilestone(owned)
+                                return (
+                                    <li key={index} className="generator">
+                                        <div className="generator-info">
+                                            <strong>
+                                                {generator.name}{' '}
+                                                <span className="generator-owned">
+                                                    {owned}
+                                                </span>
+                                            </strong>
                                             <small>
-                                                Production ×2 at {milestone}{' '}
-                                                owned
+                                                {formatCats(
+                                                    generator.rate *
+                                                        generatorMultiplier(
+                                                            owned
+                                                        )
+                                                )}{' '}
+                                                Cats/s each ·{' '}
+                                                {formatCats(
+                                                    rates[index] * multiplier
+                                                )}{' '}
+                                                Cats/s total
                                             </small>
-                                        )}
-                                    </div>
-                                    <button
-                                        disabled={
-                                            !ready || bulk.price > game.cats
-                                        }
-                                        title={`${wholeCats.format(bulk.price)} Cats`}
-                                        onClick={() => {
-                                            setGame((state) =>
-                                                buyGenerator(
-                                                    state,
-                                                    index,
-                                                    amount
+                                            {milestone && (
+                                                <small>
+                                                    Production ×2 at {milestone}{' '}
+                                                    owned
+                                                </small>
+                                            )}
+                                        </div>
+                                        <button
+                                            disabled={
+                                                !ready ||
+                                                catsValue(game.cats).lt(
+                                                    bulk.price
                                                 )
-                                            )
-                                            sound('Buy1')
-                                        }}
-                                    >
-                                        Buy {bulk.count}
-                                        <br />
-                                        {formatCats(bulk.price)} Cats
-                                    </button>
-                                </li>
-                            )
-                        })}
-                    </ul>
-                </section>
+                                            }
+                                            title={`${wholeCats.format(bulk.price)} Cats`}
+                                            onClick={() => {
+                                                setGame((state) =>
+                                                    buyGenerator(
+                                                        state,
+                                                        index,
+                                                        amount
+                                                    )
+                                                )
+                                                sound('Buy1')
+                                            }}
+                                        >
+                                            Buy {bulk.count}
+                                            <br />
+                                            {formatCats(bulk.price)} Cats
+                                        </button>
+                                    </li>
+                                )
+                            })}
+                        </ul>
+                    </section>
+                )}
+                {!showAdvanced && (
+                    <p>
+                        Earn 100 Cats in total to reveal more upgrades and
+                        generators.
+                    </p>
+                )}
                 <h2 className="upgrades-heading">Upgrades</h2>
                 <div className="items">
                     {shops.map(([label, buy], item) => {
+                        if (
+                            !showAdvanced &&
+                            item !== 0 &&
+                            item !== clickUpgradeItem
+                        )
+                            return null
                         const price = shopPrice(game, item)
                         const maxed = isMaxed(game, item)
                         const preview = maxed
                             ? game
-                            : purchase({ ...game, cats: price }, item)
+                            : purchase({ ...game, cats: String(price) }, item)
                         return (
                             <div
                                 key={item}
@@ -236,7 +260,9 @@ export function ShopScreen({
                                 )}
                                 <button
                                     disabled={
-                                        !ready || maxed || game.cats < price
+                                        !ready ||
+                                        maxed ||
+                                        catsValue(game.cats).lt(price)
                                     }
                                     onClick={() => {
                                         setGame((state) =>

@@ -2,6 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import {
+    automationIntervalMs,
+    restoreResearch,
+    runAutomation,
+} from './research'
+import {
     initializeBridge,
     leaderboardId,
     type Bridge,
@@ -20,10 +25,13 @@ import {
     achievementRewards,
     maxCats,
     millisecondsPerSecond,
-    addCats,
+    catsValue,
+    boundedCats,
+    restoreCats,
     accrue,
     effectiveRate,
     restorePrestigeNodes,
+    maxPrestige,
     restoreGenerators,
     offlineEarnings,
     earn,
@@ -68,6 +76,7 @@ export function useCatClicker() {
         | 'shop'
         | 'changelog'
         | 'leaderboard'
+        | 'research'
         | 'achievements'
         | 'prestige'
     >('game')
@@ -95,17 +104,15 @@ export function useCatClicker() {
             setStorageAvailable(stored !== null)
             try {
                 const saved = typeof data === 'string' ? JSON.parse(data) : data
+                const savedCats = restoreCats(saved?.cats)
+                const savedTotal = restoreCats(saved?.total)
                 if (
                     saved &&
-                    [
-                        saved.cats,
-                        saved.total,
-                        saved.cat,
-                        saved.click,
-                        saved.rate,
-                    ].every((n) => Number.isFinite(n) && n >= 0) &&
-                    saved.cats <= maxCats &&
-                    saved.total <= maxCats &&
+                    savedCats &&
+                    savedTotal &&
+                    [saved.cat, saved.click, saved.rate].every(
+                        (n) => Number.isFinite(n) && n >= 0
+                    ) &&
                     Number.isSafeInteger(saved.cat) &&
                     Number.isSafeInteger(saved.click) &&
                     Number.isSafeInteger(saved.rate) &&
@@ -121,14 +128,15 @@ export function useCatClicker() {
                             n > 0
                     )
                 ) {
-                    const cats = Math.floor(saved.cats)
-                    const total = Math.floor(saved.total)
+                    const cats = savedCats.floor().toString()
+                    const total = savedTotal.floor().toString()
                     const remainder = saved.autoclickRemainder
                     const prestige = Number.isSafeInteger(saved.prestige)
-                        ? Math.max(0, Math.min(10, saved.prestige))
+                        ? Math.max(0, Math.min(maxPrestige, saved.prestige))
                         : 0
                     const restored: Save = {
                         ...saved,
+                        research: restoreResearch(saved.research),
                         prestige,
                         prestigeNodes: restorePrestigeNodes(
                             saved.prestigeNodes,
@@ -143,7 +151,7 @@ export function useCatClicker() {
                             remainder < millisecondsPerSecond
                                 ? remainder
                                 : Math.floor(
-                                      (saved.cats - cats) *
+                                      savedCats.minus(cats).toNumber() *
                                           millisecondsPerSecond
                                   ),
                         rewards: Object.fromEntries(
@@ -301,6 +309,29 @@ export function useCatClicker() {
     }, [ready, paused, passiveRate])
 
     useEffect(() => {
+        if (
+            !ready ||
+            paused ||
+            confirmPrestige ||
+            (!game.research?.automation?.miner &&
+                !game.research?.automation?.gardener)
+        )
+            return
+        const timer = window.setInterval(() => {
+            if (document.hidden) return
+            const now = Date.now()
+            setGame((state) => {
+                if (!state.research) return state
+                const research = runAutomation(state.research, now)
+                return research === state.research
+                    ? state
+                    : { ...state, research }
+            })
+        }, automationIntervalMs)
+        return () => window.clearInterval(timer)
+    }, [ready, paused, confirmPrestige, game.research?.automation])
+
+    useEffect(() => {
         if (game.rewards) saveNow.current?.()
     }, [game.rewards])
 
@@ -345,7 +376,11 @@ export function useCatClicker() {
                 bonus += achievementRewards[id]
             }
             return bonus
-                ? { ...current, rewards, cats: addCats(current.cats, bonus) }
+                ? {
+                      ...current,
+                      rewards,
+                      cats: catsValue(current.cats).plus(bonus).toString(),
+                  }
                 : current
         })
     }, [ready, earnedIds])
@@ -398,7 +433,7 @@ export function useCatClicker() {
 
     async function submitLeaderboardScore() {
         const board = bridge?.leaderboards
-        const score = Math.floor(game.total)
+        const score = Math.floor(boundedCats(game.total))
         if (
             !board ||
             board.type === 'not_available' ||
@@ -423,22 +458,21 @@ export function useCatClicker() {
         }
     }
 
+    const closedPanels = useRef(0)
+
     function closeScreen() {
-        if (screen === 'leaderboard') {
-            setScreen(leaderboardReturn.current)
-            return
-        }
-        setScreen('game')
+        if (screen === 'game') return
+        setScreen(screen === 'leaderboard' ? leaderboardReturn.current : 'game')
         if (screen === 'shop')
             void submitLeaderboardScore().catch(() => {
                 // A failed submission can be retried at the next sync point.
             })
+        closedPanels.current += 1
         if (
-            screen === 'shop' &&
-            firstAutoclicker &&
+            closedPanels.current % 3 === 0 &&
             bridge?.advertisement.isInterstitialSupported
         ) {
-            bridge.advertisement.showInterstitial('shop_closed')
+            bridge.advertisement.showInterstitial('panel_closed')
         }
     }
 
@@ -463,7 +497,7 @@ export function useCatClicker() {
             if (board.type === 'native_popup')
                 await board.showNativePopup(leaderboardId)
             setBoardStatus(
-                board.type === 'native' && game.total >= 1
+                board.type === 'native' && catsValue(game.total).gte(1)
                     ? 'Score submitted.'
                     : ''
             )
@@ -479,7 +513,7 @@ export function useCatClicker() {
     const cat = Math.min(game.cat, extensions.length - 1)
     const [width, height] = sizes[cat] ?? [200, 200]
     const score = `Cats: ${formatCats(game.cats)}`
-    const fullScore = `Cats: ${wholeCats.format(Math.floor(game.cats))}`
+    const fullScore = `Cats: ${catsValue(game.cats).e < 21 ? wholeCats.format(BigInt(catsValue(game.cats).toFixed(0))) : formatCats(game.cats)}`
 
     return {
         game,

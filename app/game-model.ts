@@ -1,10 +1,14 @@
+import Decimal from 'decimal.js'
 import { achievements } from '../public/playgama-bridge-config.json'
 
+import { gemMultiplier, type Research } from './research'
+
 export type Save = {
-    cats: number
+    research?: Research
+    cats: string
     prestige?: number
     prestigeNodes?: PrestigeNode[]
-    total: number
+    total: string
     cat: number
     click: number
     rate: number
@@ -23,11 +27,20 @@ export const achievementRewards = {
     cat_millionaire: 100_000,
     growing_collection: 500,
     full_collection: 1_000_000_000,
+    first_gem: 100,
+    gem_collector: 1_000,
+    crystal_researcher: 750,
+    catnip_scientist: 2_000,
+    first_pickaxe: 1_000,
+    mine_foreman: 7_500,
+    first_fertilizer: 2_500,
+    clockwork_gardener: 5_000,
+    first_prestige: 10_000,
 } as const
 type AchievementId = keyof typeof achievementRewards
 export const initial: Save = {
-    cats: 0,
-    total: 0,
+    cats: '0',
+    total: '0',
     cat: 0,
     click: 1,
     rate: 0,
@@ -78,6 +91,15 @@ const achievementGoals = {
     cat_millionaire: ['total', 1_000_000],
     growing_collection: ['collection', 5],
     full_collection: ['collection', extensions.length],
+    first_gem: ['gems', 1],
+    gem_collector: ['gems', 16],
+    crystal_researcher: ['lenses', 2],
+    catnip_scientist: ['catnip', 5],
+    first_pickaxe: ['pickaxe', 1],
+    mine_foreman: ['pickaxe', 5],
+    first_fertilizer: ['fertilizer', 1],
+    clockwork_gardener: ['fertilizer', 2],
+    first_prestige: ['prestige', 1],
 } as const
 
 export function achievementProgress(game: Save) {
@@ -86,7 +108,13 @@ export function achievementProgress(game: Save) {
             game.rewards?.first_autoclicker ||
                 game.prices[0] > initial.prices[0]
         ),
-        total: game.total,
+        total: boundedCats(game.total),
+        gems: boundedCats(game.research?.gems ?? '0'),
+        lenses: game.research?.ranks.lenses ?? 0,
+        catnip: game.research?.ranks.catnip ?? 0,
+        pickaxe: game.research?.pickaxe ?? 0,
+        fertilizer: game.research?.fertilizer ?? 0,
+        prestige: game.prestige ?? 0,
         collection: (game.prestige ?? 0) > 0 ? extensions.length : game.cat + 1,
     }
     return achievements.map((achievement) => {
@@ -116,15 +144,40 @@ export const wholeCats = new Intl.NumberFormat('en-US', {
 })
 const compactCats = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 })
 
-export function formatCats(value: number) {
-    const suffix = ['', 'K', 'M', 'B', 'T']
-    let i = 0
-    while (value >= 1000 && i < suffix.length - 1) {
-        value /= 1000
-        i++
-    }
-    if (i === 0) return wholeCats.format(Math.floor(value))
-    return compactCats.format(Math.floor(value * 10) / 10) + suffix[i]
+export function catsValue(value: Decimal.Value) {
+    return new Decimal(value)
+}
+
+export function restoreCats(value: unknown): Decimal | undefined {
+    if (
+        typeof value !== 'number' &&
+        (typeof value !== 'string' ||
+            value.length > 128 ||
+            !/^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value))
+    )
+        return undefined
+    const amount = catsValue(value)
+    return amount.isFinite() && amount.gte(0) ? amount : undefined
+}
+
+export function boundedCats(value: Decimal.Value) {
+    return Decimal.min(value, Number.MAX_SAFE_INTEGER).toNumber()
+}
+
+export function formatCats(value: Decimal.Value) {
+    const amount = catsValue(value)
+    const group = Math.max(0, Math.floor(amount.e / 3))
+    const suffix = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'][group]
+    if (suffix === undefined) return amount.toExponential(2)
+    if (group === 0) return wholeCats.format(amount.floor().toNumber())
+    return (
+        compactCats.format(
+            amount
+                .div(Decimal.pow(1000, group))
+                .toDecimalPlaces(1, Decimal.ROUND_DOWN)
+                .toNumber()
+        ) + suffix
+    )
 }
 
 export const maxCats = Number.MAX_SAFE_INTEGER
@@ -138,8 +191,8 @@ export function earn(game: Save, amount: number): Save {
     if (!Number.isSafeInteger(amount) || amount <= 0) return game
     return {
         ...game,
-        cats: addCats(game.cats, amount),
-        total: addCats(game.total, amount),
+        cats: catsValue(game.cats).plus(amount).toString(),
+        total: catsValue(game.total).plus(amount).toString(),
     }
 }
 
@@ -229,6 +282,10 @@ export const prestigeTree = {
 } as const satisfies Record<string, PrestigeNodeSpec>
 export type PrestigeNode = keyof typeof prestigeTree
 export const prestigeNodeIds = Object.keys(prestigeTree) as PrestigeNode[]
+export const maxPrestige = prestigeNodeIds.reduce(
+    (sum, id) => sum + prestigeTree[id].cost,
+    0
+)
 
 export function restorePrestigeNodes(
     value: unknown,
@@ -367,7 +424,7 @@ export function generatorBulk(
     const limit = amount === 'max' ? 1_000 : amount
     while (count < limit) {
         const next = generatorUnitPrice(index, owned)
-        if (amount === 'max' && price + next > game.cats) break
+        if (amount === 'max' && catsValue(game.cats).lt(price + next)) break
         price += next
         owned++
         count++
@@ -398,7 +455,7 @@ export function generatorRevealed(game: Save, index: number) {
         index === 0 ||
         counts[index] > 0 ||
         counts[index - 1] > 0 ||
-        game.total >= generators[index].cost / 2
+        catsValue(game.total).gte(generators[index].cost / 2)
     )
 }
 
@@ -409,10 +466,15 @@ export function buyGenerator(
 ): Save {
     if (!generators[index] || !generatorRevealed(game, index)) return game
     const { count, price } = generatorBulk(game, index, amount)
-    if (!Number.isSafeInteger(price) || price > game.cats) return game
+    if (!Number.isSafeInteger(price) || catsValue(game.cats).lt(price))
+        return game
     const counts = generatorCounts(game)
     counts[index] += count
-    return { ...game, cats: game.cats - price, generators: counts }
+    return {
+        ...game,
+        cats: catsValue(game.cats).minus(price).toString(),
+        generators: counts,
+    }
 }
 
 export const offlineEfficiency = 0.5
@@ -435,10 +497,18 @@ function prestigeSum(game: Save, stat: 'click' | 'rate') {
     )
 }
 
+export function incomeMultiplier(game: Save) {
+    return (
+        levelBonus(levelProgress(boundedCats(game.total)).level).multiplier *
+        (1 + (game.research?.ranks.catnip ?? 0) / 10) *
+        Decimal.min(maxCats, gemMultiplier(game.research?.gems)).toNumber()
+    )
+}
+
 export function effectiveClick(game: Save) {
     return applyMultiplier(
         addCats(game.click, prestigeSum(game, 'click')),
-        levelBonus(levelProgress(game.total).level).multiplier,
+        incomeMultiplier(game),
         maxCats
     )
 }
@@ -449,7 +519,7 @@ export function effectiveRate(game: Save) {
             game.rate + prestigeSum(game, 'rate'),
             generatorRates(game).reduce((sum, rate) => sum + rate, 0)
         ),
-        levelBonus(levelProgress(game.total).level).multiplier,
+        incomeMultiplier(game),
         Math.floor(maxCats / (millisecondsPerSecond + 1))
     )
 }
@@ -483,8 +553,16 @@ function shopScale(cat: number) {
     return Math.round(1.65 ** Math.max(0, cat - 3))
 }
 
+export const clickUpgradeItem = 4
+
 export function shopPrice(game: Save, item: number) {
     const base = game.prices[item]
+    if (
+        item === clickUpgradeItem &&
+        base === initial.prices[item] &&
+        game.cat === 0
+    )
+        return 10
     return item === catUpgradeItem
         ? Math.min(base, catPrices[game.cat])
         : Math.min(maxCats, base * shopScale(game.cat))
@@ -498,11 +576,15 @@ export function purchase(game: Save, item: number): Save {
         !Number.isSafeInteger(price) ||
         price <= 0 ||
         isMaxed(game, item) ||
-        price > game.cats
+        catsValue(game.cats).lt(price)
     )
         return game
 
-    const next = { ...game, cats: game.cats - price, prices: [...game.prices] }
+    const next = {
+        ...game,
+        cats: catsValue(game.cats).minus(price).toString(),
+        prices: [...game.prices],
+    }
     switch (item) {
         case 0:
             next.rate += shopScale(game.cat)
@@ -538,15 +620,19 @@ export function purchase(game: Save, item: number): Save {
 }
 
 export function restartWithPrestige(game: Save): Save {
-    if (game.cat !== extensions.length - 1 || (game.prestige ?? 0) >= 10)
+    if (
+        game.cat !== extensions.length - 1 ||
+        (game.prestige ?? 0) >= maxPrestige
+    )
         return game
-    const prestige = Math.min(10, (game.prestige ?? 0) + 1)
+    const prestige = (game.prestige ?? 0) + 1
     const nodes = game.prestigeNodes ?? []
     return {
         ...initial,
-        cats: startingCats(nodes),
+        cats: String(startingCats(nodes)),
         prestige,
         prestigeNodes: game.prestigeNodes,
+        research: game.research,
         click: 1 + prestige,
         total: game.total,
         rewards: game.rewards,

@@ -3,7 +3,7 @@
         "interstitial": {
             "placements": [
                 {
-                    "id": "shop_closed"
+                    "id": "panel_closed"
                 }
             ]
         }
@@ -43,6 +43,51 @@
             "id": "full_collection",
             "name": "Full Collection",
             "description": "Unlock every cat."
+        },
+        {
+            "id": "first_gem",
+            "name": "First Sparkle",
+            "description": "Grow your first Gem."
+        },
+        {
+            "id": "gem_collector",
+            "name": "Crystal Hoard",
+            "description": "Collect 16 Gems."
+        },
+        {
+            "id": "crystal_researcher",
+            "name": "Crystal Researcher",
+            "description": "Reach Crystal Lenses rank 2."
+        },
+        {
+            "id": "catnip_scientist",
+            "name": "Catnip Scientist",
+            "description": "Reach Golden Catnip rank 5."
+        },
+        {
+            "id": "first_pickaxe",
+            "name": "Ore Explorer",
+            "description": "Upgrade your pickaxe once."
+        },
+        {
+            "id": "mine_foreman",
+            "name": "Mine Foreman",
+            "description": "Reach pickaxe level 5."
+        },
+        {
+            "id": "first_fertilizer",
+            "name": "Green Paws",
+            "description": "Buy your first Fertilizer upgrade."
+        },
+        {
+            "id": "clockwork_gardener",
+            "name": "Clockwork Gardener",
+            "description": "Reach Fertilizer rank 2 and unlock the automatic gardener."
+        },
+        {
+            "id": "first_prestige",
+            "name": "New Beginning",
+            "description": "Complete your first Prestige."
         }
     ],
     "saas": {

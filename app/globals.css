@@ -680,3 +680,184 @@ button:disabled {
         min-height: 2.5rem;
     }
 }
+
+.worlds-hud {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: clamp(0.35rem, 1.5cqw, 1rem);
+    padding: clamp(0.4rem, 2cqw, 1.5rem);
+}
+.worlds-balances {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.25rem 1rem;
+    padding: 0.45rem;
+    background: rgb(14 25 29 / 90%);
+    color: #fff;
+    font-weight: 700;
+    font-size: clamp(0.75rem, 2cqw, 1.15rem);
+}
+.worlds-panel {
+    width: min(100%, 58rem);
+    margin-inline: auto;
+    overflow: auto;
+    background: rgb(23 31 40 / 94%);
+    border: 1px solid #71848b;
+    border-radius: 0.4rem;
+    padding: clamp(0.5rem, 2cqw, 1.5rem);
+}
+.worlds-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border-bottom: 1px solid #94a6ac;
+    padding-bottom: 0.35rem;
+}
+.worlds-header h2 {
+    margin: 0;
+    font-size: clamp(1.05rem, 3.5cqw, 2rem);
+    text-transform: uppercase;
+    font-style: italic;
+}
+.worlds-header .worlds-close {
+    position: static;
+    flex: none;
+    margin-inline-start: auto;
+    width: clamp(2rem, 6cqw, 3.5rem);
+    height: auto;
+    aspect-ratio: 1;
+}
+/* Same look as the shop item buttons. */
+.worlds-back,
+.worlds-detail button:not(.crystal-target) {
+    min-height: 2.5rem;
+    padding: 0.35em 0.75em;
+    border: 1px solid #bbb;
+    border-radius: 0.5cqw;
+    background: #f5f5f5;
+    color: #323232;
+    font-size: clamp(0.8rem, 2.2cqw, 1.15rem);
+}
+.worlds-back:not(:disabled):hover,
+.worlds-detail button:not(.crystal-target):not(:disabled):hover {
+    filter: brightness(0.96);
+}
+.worlds-back:not(:disabled):active,
+.worlds-detail button:not(.crystal-target):not(:disabled):active {
+    filter: brightness(0.784);
+}
+.worlds-detail button:not(.crystal-target):disabled {
+    background: rgb(200 200 200 / 50%);
+    color: #323232;
+}
+.worlds-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(115px, 43%), 1fr));
+    gap: 0.6rem;
+    margin-top: 1rem;
+}
+.world-tile {
+    display: grid;
+    align-content: start;
+    justify-items: center;
+    gap: 0.25rem;
+    min-height: 6.5rem;
+    padding: 0.45rem;
+    border: 1px solid #73858d;
+    border-radius: 0.35rem;
+    background: rgb(95 127 134 / 22%);
+    color: white;
+    text-align: center;
+}
+.world-tile:disabled {
+    opacity: 1;
+    background: rgb(5 10 17 / 45%);
+    color: #e6eaf2;
+}
+.world-tile-icon {
+    position: relative;
+    display: block;
+    width: clamp(2rem, 6cqw, 4rem);
+    aspect-ratio: 1;
+    color: #97d8f9;
+}
+.world-tile--crystal .world-tile-icon {
+    color: #e9a1fb;
+}
+.world-tile--mine .world-tile-icon {
+    color: #f4b882;
+}
+.world-tile--farm .world-tile-icon {
+    color: #a9e88c;
+}
+.world-tile-icon svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+.world-tile:disabled .world-tile-icon > svg:first-child {
+    opacity: 0.35;
+}
+.world-tile-icon .world-tile-lock {
+    position: absolute;
+    inset: 27% 0 0 26%;
+    width: 70%;
+    height: 70%;
+    color: #ffdc64;
+}
+.worlds-detail {
+    padding-block: 0.65rem;
+}
+
+.worlds-panel--crystal {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    background: radial-gradient(ellipse at center, #693a98, #261440 75%);
+}
+.worlds-panel--crystal .worlds-detail {
+    min-height: 0;
+}
+.crystal-stage {
+    display: grid;
+    grid-template-rows: minmax(3rem, 1fr) auto;
+    justify-items: center;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 100%;
+}
+.crystal-target {
+    display: grid;
+    place-items: center;
+    width: min(45%, 9rem);
+    height: 100%;
+    max-height: 12rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    filter: drop-shadow(0 0 0.7rem #b986ef);
+}
+.crystal-target svg {
+    width: 100%;
+    height: 100%;
+}
+.crystal-target:active {
+    transform: scale(0.94);
+}
+.crystal-growth {
+    display: grid;
+    justify-items: center;
+    width: min(90%, 24rem);
+    font-size: clamp(0.75rem, 2cqw, 1.1rem);
+    text-align: center;
+}
+.crystal-growth progress {
+    width: 100%;
+    accent-color: #d49cff;
+}

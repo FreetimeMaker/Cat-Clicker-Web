@@ -3,13 +3,18 @@
 import { ShopScreen } from './shop-screen'
 import { AchievementsScreen } from './achievements-screen'
 import { PrestigeTreeScreen } from './prestige-tree-screen'
+import { ResearchScreen } from './research-screen'
+
 import { useCatClicker } from './use-cat-clicker'
 import {
     imageAssets,
     extensions,
     formatCats,
+    catsValue,
+    boundedCats,
     initial,
     catUpgradeItem,
+    clickUpgradeItem,
     isMaxed,
     shopPrice,
     earn,
@@ -18,6 +23,7 @@ import {
     effectiveClick,
     startingCats,
     prestigePoints,
+    maxPrestige,
     levelProgress,
     maxLevel,
     levelBonus,
@@ -60,7 +66,7 @@ export default function Home() {
         fullScore,
     } = controller
 
-    const level = levelProgress(game.total)
+    const level = levelProgress(boundedCats(game.total))
     const bonus = levelBonus(level.level)
 
     if (!ready)
@@ -94,11 +100,16 @@ export default function Home() {
                         className="playgama-hint"
                         style={{ top: `${52 + height / 9}%` }}
                     >
-                        {game.total < 1
+                        {catsValue(game.total).lt(1)
                             ? 'Tap the cat!'
-                            : game.cats >= shopPrice(game, 0)
-                              ? 'Buy your first autoclicker in the shop.'
-                              : `Earn ${formatCats(shopPrice(game, 0))} Cats for your first autoclicker.`}
+                            : game.prices[clickUpgradeItem] ===
+                                    initial.prices[clickUpgradeItem] &&
+                                game.cat === 0 &&
+                                catsValue(game.total).lt(100)
+                              ? `Save ${formatCats(shopPrice(game, clickUpgradeItem))} Cats to double your click power in the shop.`
+                              : catsValue(game.cats).gte(shopPrice(game, 0))
+                                ? 'Buy your first autoclicker in the shop.'
+                                : `Earn ${formatCats(shopPrice(game, 0))} Cats for your first autoclicker.`}
                     </p>
                 )}
                 {!storageAvailable && (
@@ -185,10 +196,12 @@ export default function Home() {
                         >
                             {isMaxed(game, catUpgradeItem) ? (
                                 <button
-                                    disabled={(game.prestige ?? 0) >= 10}
+                                    disabled={
+                                        (game.prestige ?? 0) >= maxPrestige
+                                    }
                                     onClick={() => setConfirmPrestige(true)}
                                 >
-                                    {(game.prestige ?? 0) >= 10
+                                    {(game.prestige ?? 0) >= maxPrestige
                                         ? 'Prestige maxed'
                                         : 'Prestige'}
                                 </button>
@@ -201,7 +214,7 @@ export default function Home() {
                                                 shopPrice(
                                                     game,
                                                     catUpgradeItem
-                                                ) - game.cats
+                                                ) - boundedCats(game.cats)
                                             )
                                         )}{' '}
                                         Cats to next cat
@@ -210,7 +223,7 @@ export default function Home() {
                                         id="next-cat-progress"
                                         max={shopPrice(game, catUpgradeItem)}
                                         value={Math.min(
-                                            game.cats,
+                                            boundedCats(game.cats),
                                             shopPrice(game, catUpgradeItem)
                                         )}
                                     />
@@ -252,7 +265,11 @@ export default function Home() {
                             >
                                 <p>
                                     Start over with{' '}
-                                    {1 + Math.min(10, (game.prestige ?? 0) + 1)}{' '}
+                                    {1 +
+                                        Math.min(
+                                            maxPrestige,
+                                            (game.prestige ?? 0) + 1
+                                        )}{' '}
                                     base Cats per click and 1 new prestige tree
                                     point. Your balance, upgrades, generators
                                     and current cat reset. Achievements,
@@ -310,18 +327,26 @@ export default function Home() {
                                         Leaderboard
                                     </button>
                                 )}
+                            <button
+                                className="bridge-leaderboard"
+                                onClick={() => setScreen('research')}
+                            >
+                                Worlds
+                            </button>
                         </nav>
                     </>
                 )}
-                {screen !== 'game' && screen !== 'shop' && (
-                    <button
-                        className="icon close"
-                        aria-label="Close"
-                        onClick={closeScreen}
-                    >
-                        <img src={`${imageAssets}close.png`} alt="" />
-                    </button>
-                )}
+                {screen !== 'game' &&
+                    screen !== 'shop' &&
+                    screen !== 'research' && (
+                        <button
+                            className="icon close"
+                            aria-label="Close"
+                            onClick={closeScreen}
+                        >
+                            <img src={`${imageAssets}close.png`} alt="" />
+                        </button>
+                    )}
                 {screen === 'shop' && <ShopScreen {...controller} />}
                 {screen === 'leaderboard' && (
                     <section className="changes" aria-label="Leaderboard">
@@ -350,6 +375,13 @@ export default function Home() {
                             <li>Initial Release of the Web Version.</li>
                         </ul>
                     </div>
+                )}
+                {screen === 'research' && (
+                    <ResearchScreen
+                        game={game}
+                        setGame={setGame}
+                        onClose={closeScreen}
+                    />
                 )}
                 {screen === 'prestige' && (
                     <PrestigeTreeScreen {...controller} />
