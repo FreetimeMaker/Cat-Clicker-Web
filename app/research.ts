@@ -21,6 +21,7 @@ export const researchUpgrades = {
 export type ResearchUpgrade = keyof typeof researchUpgrades
 export type Research = {
     version: 1
+    extraRanks?: Partial<Record<ExtraUpgrade, number>>
     gems: string
     points: string
     ore: string
@@ -98,6 +99,16 @@ export function restoreResearch(value: unknown): Research {
     }
     return {
         version: 1,
+        ...(old.extraRanks
+            ? {
+                  extraRanks: Object.fromEntries(
+                      extraUpgradeIds.map((id) => [
+                          id,
+                          safe(old.extraRanks?.[id], extraUpgrades[id].cap),
+                      ])
+                  ),
+              }
+            : {}),
         ranks,
         gems: balance(old.gems),
         points: balance(old.points),
@@ -129,7 +140,9 @@ export function tapCrystal(state: Research): Research {
         ? {
               ...state,
               taps: 0,
-              gems: new Decimal(state.gems).plus(1).toString(),
+              gems: new Decimal(state.gems)
+                  .plus(gemsPerCycle(state))
+                  .toString(),
           }
         : { ...state, taps }
 }
@@ -137,7 +150,9 @@ export function runExperiment(state: Research): Research {
     if (!labUnlocked(state)) return state
     return {
         ...state,
-        points: new Decimal(state.points).plus(1 + state.pickaxe).toString(),
+        points: new Decimal(state.points)
+            .plus(pointsPerExperiment(state))
+            .toString(),
     }
 }
 export function mineUnlocked(state: Research) {
@@ -146,11 +161,11 @@ export function mineUnlocked(state: Research) {
 
 /** Layers get harder to break the deeper you dig, but yield more Ore. */
 export const mineLayers = [
-    { name: 'Topsoil', depth: 0, hp: 5, yield: 1 },
-    { name: 'Clay', depth: 10, hp: 15, yield: 2 },
-    { name: 'Limestone', depth: 25, hp: 40, yield: 4 },
-    { name: 'Granite', depth: 50, hp: 100, yield: 8 },
-    { name: 'Moonstone', depth: 100, hp: 250, yield: 16 },
+    { name: 'Topsoil', ore: 'Copper', depth: 0, hp: 5, yield: 1 },
+    { name: 'Clay', ore: 'Tin', depth: 10, hp: 15, yield: 2 },
+    { name: 'Limestone', ore: 'Iron', depth: 25, hp: 40, yield: 4 },
+    { name: 'Granite', ore: 'Silver', depth: 50, hp: 100, yield: 8 },
+    { name: 'Moonstone', ore: 'Moon Ore', depth: 100, hp: 250, yield: 16 },
 ] as const
 export const maxDepth = 1_000_000
 /** Breaking a block at a depth divisible by this also finds a Gem. */
@@ -168,7 +183,9 @@ export function blockHp(depth: number) {
     return Math.ceil(layer.hp * (1 + (depth - layer.depth) * 0.05))
 }
 export function mineDamage(state: Research) {
-    return orePerHit(state) + state.toys.scratcher
+    return (
+        orePerHit(state) + state.toys.scratcher + 3 * extraRank(state, 'drill')
+    )
 }
 export function orePerMine(state: Research) {
     return orePerHit(state) * mineLayer(state.depth).yield
@@ -176,18 +193,17 @@ export function orePerMine(state: Research) {
 
 export function mineOre(state: Research): Research {
     if (!mineUnlocked(state)) return state
-    const ore = new Decimal(state.ore).plus(orePerMine(state)).toString()
     const damage = state.blockDamage + mineDamage(state)
-    if (damage < blockHp(state.depth) || state.depth >= maxDepth)
-        return { ...state, ore, blockDamage: damage }
-    const depth = state.depth + 1
+    if (damage < blockHp(state.depth)) return { ...state, blockDamage: damage }
+    const ore = new Decimal(state.ore).plus(orePerMine(state)).toString()
+    const depth = Math.min(maxDepth, state.depth + 1)
     return {
         ...state,
         ore,
         depth,
         blockDamage: 0,
         gems:
-            depth % gemVeinEvery === 0
+            depth > state.depth && depth % gemVeinEvery === 0
                 ? new Decimal(state.gems).plus(1).toString()
                 : state.gems,
     }
@@ -209,7 +225,7 @@ export function tendFarm(state: Research, now: number): Research {
     return {
         ...state,
         cropReadyAt: 0,
-        crops: new Decimal(state.crops).plus(3).toString(),
+        crops: new Decimal(state.crops).plus(cropsPerHarvest(state)).toString(),
     }
 }
 /** Clicking helpers press this many times per automation tick. */
@@ -344,7 +360,39 @@ export const toyRecipes = {
     },
 } as const
 export type ToyId = keyof typeof toyRecipes
-type ToyResource = 'ore' | 'crops' | 'points'
+export type ToyResource = 'ore' | 'crops' | 'points'
+
+export function stockpileMultiplier(balance: string) {
+    return new Decimal(balance).div(100).sqrt().times(0.25).plus(1)
+}
+
+export function resourceBoost(state: Research, resource: ToyResource) {
+    const maxed =
+        resource === 'ore'
+            ? state.pickaxe >= 15
+            : resource === 'crops'
+              ? state.fertilizer >= 15
+              : state.ranks.lenses >= researchUpgrades.lenses.cap &&
+                state.ranks.catnip >= researchUpgrades.catnip.cap
+    const id =
+        resource === 'ore'
+            ? 'drill'
+            : resource === 'crops'
+              ? 'seeds'
+              : 'notebook'
+    if (!maxed || extraRank(state, id) < extraUpgrades[id].cap) return null
+    return stockpileMultiplier(state[resource])
+}
+
+export function resourceIncomeMultiplier(state?: Research) {
+    return state
+        ? (['ore', 'crops', 'points'] as const).reduce(
+              (product, resource) =>
+                  product.times(resourceBoost(state, resource) ?? 1),
+              new Decimal(1)
+          )
+        : new Decimal(1)
+}
 export const workshopUnlockFertilizer = 1
 
 export function workshopUnlocked(state: Research) {
@@ -376,7 +424,110 @@ export function craftToy(state: Research, id: ToyId): Research {
 export function tapsPerTap(state: Research) {
     return 1 + state.toys.laser
 }
+export const extraUpgrades = {
+    prism: {
+        world: 'crystal',
+        resource: 'gems',
+        name: 'Prism Core',
+        effect: '+1 Gem per cycle',
+        base: 5,
+        cap: 5,
+    },
+    notebook: {
+        world: 'lab',
+        resource: 'points',
+        name: 'Lab Notebook',
+        effect: '+2 RP per experiment',
+        base: 20,
+        cap: 10,
+    },
+    drill: {
+        world: 'mine',
+        resource: 'ore',
+        name: 'Reinforced Drill',
+        effect: '+3 block damage per hit',
+        base: 35,
+        cap: 10,
+    },
+    seeds: {
+        world: 'farm',
+        resource: 'crops',
+        name: 'Moon Seeds',
+        effect: '+2 Crops per harvest',
+        base: 6,
+        cap: 8,
+    },
+    kit: {
+        world: 'workshop',
+        resource: 'ore',
+        name: 'Polishing Kit',
+        effect: '+5% Cats income per rank',
+        base: 100,
+        cap: 10,
+    },
+} as const
+export type ExtraUpgrade = keyof typeof extraUpgrades
+export const extraUpgradeIds = Object.keys(extraUpgrades) as ExtraUpgrade[]
+export function extraRank(state: Research | undefined, id: ExtraUpgrade) {
+    return state?.extraRanks?.[id] ?? 0
+}
+export function gemsPerCycle(state: Research) {
+    return 1 + extraRank(state, 'prism')
+}
+export function pointsPerExperiment(state: Research) {
+    return 1 + state.pickaxe + 2 * extraRank(state, 'notebook')
+}
+export function cropsPerHarvest(state: Research) {
+    return 3 + 2 * extraRank(state, 'seeds')
+}
+export function extraUpgradeCost(state: Research, id: ExtraUpgrade) {
+    return new Decimal(extraUpgrades[id].base).times(
+        new Decimal(2).pow(extraRank(state, id))
+    )
+}
+export function canBuyExtra(state: Research, id: ExtraUpgrade) {
+    const item = extraUpgrades[id]
+    const unlocked =
+        item.world === 'crystal' ||
+        (item.world === 'lab'
+            ? labUnlocked(state)
+            : item.world === 'mine'
+              ? mineUnlocked(state)
+              : item.world === 'farm'
+                ? farmUnlocked(state)
+                : workshopUnlocked(state))
+    return (
+        unlocked &&
+        extraRank(state, id) < item.cap &&
+        new Decimal(state[item.resource]).gte(
+            extraUpgradeCost(state, id).plus(id === 'prism' ? labUnlockGems : 0)
+        )
+    )
+}
+export function buyExtraUpgrade(state: Research, id: ExtraUpgrade): Research {
+    if (!canBuyExtra(state, id)) return state
+    const { resource } = extraUpgrades[id]
+    if (
+        id === 'prism' &&
+        labUnlocked(state) &&
+        new Decimal(state.gems)
+            .minus(extraUpgradeCost(state, id))
+            .lt(labUnlockGems)
+    )
+        return state
+    return {
+        ...state,
+        [resource]: new Decimal(state[resource])
+            .minus(extraUpgradeCost(state, id))
+            .toString(),
+        extraRanks: { ...state.extraRanks, [id]: extraRank(state, id) + 1 },
+    }
+}
+
 export function toyIncomeMultiplier(state: Research | undefined) {
     // Also called with not-yet-restored saves from before the workshop existed.
-    return 1 + (state?.toys?.yarn ?? 0) / 10
+    return (
+        (1 + (state?.toys?.yarn ?? 0) / 10) *
+        (1 + extraRank(state, 'kit') * 0.05)
+    )
 }

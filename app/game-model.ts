@@ -6,12 +6,14 @@ import {
     automationUnlocked,
     gemMultiplier,
     toyIncomeMultiplier,
+    resourceIncomeMultiplier,
     type Research,
 } from './research'
 
 export type Save = {
     research?: Research
     cats: string
+    incomeRank?: number
     prestige?: number
     prestigeNodes?: PrestigeNode[]
     total: string
@@ -526,11 +528,36 @@ function prestigeSum(game: Save, stat: 'click' | 'rate') {
     )
 }
 
+export const maxIncomeRank = 15
+export function incomeUpgradeCost(game: Save) {
+    return catsValue(500).times(catsValue(2).pow(game.incomeRank ?? 0))
+}
+export function buyIncomeUpgrade(game: Save): Save {
+    const rank = game.incomeRank ?? 0
+    const cost = incomeUpgradeCost(game)
+    if (
+        rank >= maxIncomeRank ||
+        catsValue(game.total).lt(100) ||
+        catsValue(game.cats).lt(cost)
+    )
+        return game
+    return {
+        ...game,
+        incomeRank: rank + 1,
+        cats: catsValue(game.cats).minus(cost).toString(),
+    }
+}
+
 export function incomeMultiplier(game: Save) {
     return (
         levelBonus(levelProgress(boundedCats(game.total)).level).multiplier *
         (1 + (game.research?.ranks.catnip ?? 0) / 10) *
+        (1 + (game.incomeRank ?? 0) * 0.1) *
         toyIncomeMultiplier(game.research) *
+        Decimal.min(
+            maxCats,
+            resourceIncomeMultiplier(game.research)
+        ).toNumber() *
         Decimal.min(maxCats, gemMultiplier(game.research?.gems)).toNumber()
     )
 }

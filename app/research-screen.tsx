@@ -4,7 +4,18 @@ import { catsValue, formatCats, imageAssets, type Save } from './game-model'
 import {
     buyResearch,
     gemGoal,
+    extraUpgrades,
+    extraUpgradeIds,
+    extraRank,
+    extraUpgradeCost,
+    canBuyExtra,
+    buyExtraUpgrade,
+    gemsPerCycle,
+    pointsPerExperiment,
+    cropsPerHarvest,
     gemMultiplier,
+    resourceBoost,
+    stockpileMultiplier,
     gemUnlockCats,
     initialResearch,
     labUnlockGems,
@@ -117,6 +128,24 @@ export function ResearchScreen({
             : `Fertilizer rank ${workshopUnlockFertilizer}`,
     }
     const layer = mineLayer(progress.depth)
+    const resource =
+        world === 'mine'
+            ? 'ore'
+            : world === 'farm'
+              ? 'crops'
+              : world === 'lab'
+                ? 'points'
+                : null
+    const boost = resource ? resourceBoost(progress, resource) : null
+    const potentialBoost = resource
+        ? stockpileMultiplier(progress[resource])
+        : null
+    const resourceName =
+        resource === 'ore'
+            ? 'Ore'
+            : resource === 'crops'
+              ? 'Crops'
+              : 'Research Points'
     const nextLayer = nextMineLayer(progress.depth)
     const hp = blockHp(progress.depth)
     return (
@@ -198,6 +227,16 @@ export function ResearchScreen({
                     </nav>
                 ) : (
                     <div className="worlds-detail">
+                        {resource && (
+                            <p>
+                                {resourceName} boost:{' '}
+                                {boost ? 'Active' : 'Locked'}.
+                                {potentialBoost &&
+                                    ` ${boost ? 'Current' : 'With your current stockpile'}: ×${potentialBoost.toSignificantDigits(4)} (+${potentialBoost.minus(1).times(100).toSignificantDigits(4)}%) Cats per click and per second.`}
+                                {!boost &&
+                                    ' Max out the upgrades in this world to activate it.'}
+                            </p>
+                        )}
                         {world === 'crystal' ? (
                             <div className="crystal-stage">
                                 <button
@@ -250,7 +289,8 @@ export function ResearchScreen({
                                     />
                                     <span>
                                         {progress.taps} / {gemGoal(progress)}{' '}
-                                        taps · +1 Gem when full
+                                        taps · +{gemsPerCycle(progress)} Gems
+                                        when full
                                         {tapsPerTap(progress) > 1 &&
                                             ` · ${tapsPerTap(progress)} per tap`}
                                     </span>
@@ -277,7 +317,7 @@ export function ResearchScreen({
                                             ? 'Plant seeds'
                                             : remaining > 0
                                               ? `Growing · ${remaining}s`
-                                              : 'Harvest · +3 Crops'}
+                                              : `Harvest · +${cropsPerHarvest(progress)} Crops`}
                                     </button>{' '}
                                     <button
                                         disabled={
@@ -449,8 +489,14 @@ export function ResearchScreen({
                                             +1 Gem every {gemVeinEvery} depth
                                         </span>
                                     </div>
+                                    <p>
+                                        Block reward: {orePerMine(progress)} Ore
+                                        ({mineLayer(progress.depth).ore}).
+                                        Nothing drops until the block breaks.
+                                    </p>
                                     <button onClick={() => update(mineOre)}>
-                                        Mine · +{orePerMine(progress)} Ore
+                                        Hit {mineLayer(progress.depth).ore}{' '}
+                                        block
                                     </button>{' '}
                                     <button
                                         disabled={
@@ -482,7 +528,8 @@ export function ResearchScreen({
                             <>
                                 <p>{progress.points} Research Points</p>
                                 <button onClick={() => update(runExperiment)}>
-                                    Run experiment · +{1 + progress.pickaxe} RP
+                                    Run experiment · +
+                                    {pointsPerExperiment(progress)} RP
                                 </button>
                                 <ul>
                                     {(
@@ -532,6 +579,42 @@ export function ResearchScreen({
                                 You have {progress.gems}.
                             </p>
                         )}
+                        {extraUpgradeIds
+                            .filter((id) => extraUpgrades[id].world === world)
+                            .map((id) => {
+                                const item = extraUpgrades[id]
+                                const rank = extraRank(progress, id)
+                                return (
+                                    <section
+                                        key={id}
+                                        className="generators"
+                                        aria-label={item.name}
+                                    >
+                                        <h3>
+                                            {item.name} · {rank}/{item.cap}
+                                        </h3>
+                                        <p>
+                                            {item.effect} per rank.
+                                            {id === 'prism' &&
+                                                ' Three Gems are reserved to keep the lab unlocked.'}
+                                        </p>
+                                        <button
+                                            disabled={
+                                                !canBuyExtra(progress, id)
+                                            }
+                                            onClick={() =>
+                                                update((state) =>
+                                                    buyExtraUpgrade(state, id)
+                                                )
+                                            }
+                                        >
+                                            {rank >= item.cap
+                                                ? 'Maxed out'
+                                                : `Upgrade · ${extraUpgradeCost(progress, id)} ${item.resource === 'gems' ? 'Gems' : resourceNames[item.resource]}`}
+                                        </button>
+                                    </section>
+                                )
+                            })}
                     </div>
                 )}
             </div>

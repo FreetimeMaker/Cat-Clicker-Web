@@ -33,6 +33,7 @@ import {
     effectiveRate,
     restorePrestigeNodes,
     maxPrestige,
+    maxIncomeRank,
     restoreGenerators,
     offlineEarnings,
     earn,
@@ -142,6 +143,12 @@ export function useCatClicker() {
                         : 0
                     const restored: Save = {
                         ...saved,
+                        incomeRank: Number.isSafeInteger(saved.incomeRank)
+                            ? Math.max(
+                                  0,
+                                  Math.min(maxIncomeRank, saved.incomeRank)
+                              )
+                            : 0,
                         research: restoreResearch(saved.research),
                         prestige,
                         prestigeNodes: restorePrestigeNodes(

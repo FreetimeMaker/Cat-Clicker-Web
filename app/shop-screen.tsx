@@ -19,6 +19,9 @@ import {
     nextGeneratorMilestone,
     buyGenerator,
     incomeMultiplier,
+    buyIncomeUpgrade,
+    incomeUpgradeCost,
+    maxIncomeRank,
     buyAmounts,
 } from './game-model'
 
@@ -202,6 +205,31 @@ export function ShopScreen({
                 )}
                 <h2 className="upgrades-heading">Upgrades</h2>
                 <div className="items">
+                    {showAdvanced && (
+                        <section className="shop-item" aria-label="Cat Treats">
+                            <div>Cat Treats</div>
+                            <p className="upgrade-preview">
+                                Rank {game.incomeRank ?? 0}/{maxIncomeRank} ·
+                                +10% Cats income per rank
+                            </p>
+                            <button
+                                disabled={
+                                    (game.incomeRank ?? 0) >= maxIncomeRank ||
+                                    catsValue(game.cats).lt(
+                                        incomeUpgradeCost(game)
+                                    )
+                                }
+                                onClick={() => {
+                                    setGame(buyIncomeUpgrade)
+                                    sound('Buy1')
+                                }}
+                            >
+                                {(game.incomeRank ?? 0) >= maxIncomeRank
+                                    ? 'Maxed out'
+                                    : `Upgrade · ${formatCats(incomeUpgradeCost(game))} Cats`}
+                            </button>
+                        </section>
+                    )}
                     {shops.map(([label, buy], item) => {
                         if (
                             !showAdvanced &&
