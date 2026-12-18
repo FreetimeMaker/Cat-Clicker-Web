@@ -861,3 +861,36 @@ button:disabled {
     width: 100%;
     accent-color: #d49cff;
 }
+
+.mine-block {
+    display: grid;
+    justify-items: center;
+    gap: 0.25rem;
+    margin-block: 0.5rem 0.75rem;
+    padding: 0.6rem;
+    border: 1px solid #8a6a4a;
+    border-radius: 0.35rem;
+    background: rgb(70 45 25 / 55%);
+    text-align: center;
+}
+.mine-block progress {
+    width: min(100%, 24rem);
+    accent-color: #f4b882;
+}
+.workshop-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+    gap: 0.6rem;
+    margin: 0.75rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+.workshop-list li {
+    padding: 0.6rem;
+    border: 1px solid #73858d;
+    border-radius: 0.35rem;
+    background: rgb(95 127 134 / 22%);
+}
+.workshop-list p {
+    margin: 0.25rem 0 0.5rem;
+}

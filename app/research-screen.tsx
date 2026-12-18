@@ -21,10 +21,23 @@ import {
     tendFarm,
     fertilizerCost,
     buyFertilizer,
-    orePerHit,
     automationRules,
     automationUnlocked,
     setAutomation,
+    mineLayer,
+    nextMineLayer,
+    blockHp,
+    mineDamage,
+    orePerMine,
+    gemVeinEvery,
+    workshopUnlocked,
+    workshopUnlockFertilizer,
+    toyRecipes,
+    toyCost,
+    canCraftToy,
+    craftToy,
+    tapsPerTap,
+    type ToyId,
     type AutomationId,
     type Research,
     type ResearchUpgrade,
@@ -51,7 +64,14 @@ const worldCards = [
         name: 'Moonbeam Farm',
         path: 'M12 21v-9m0 3C5 15 3 11 3 6c6 0 9 3 9 9Zm0-3c0-5 3-8 9-9 0 6-2 9-9 9Z',
     },
+    {
+        id: 'workshop',
+        name: 'Toy Workshop',
+        path: 'M4 10h16v10H4zM3 6h18v4H3zM12 6v14M12 6C10 3 7 3 7 5s3 1 5 1m0 0c2-3 5-3 5-1s-3 1-5 1',
+    },
 ] as const
+
+const resourceNames = { ore: 'Ore', crops: 'Crops', points: 'RP' } as const
 
 export function ResearchScreen({
     game,
@@ -92,7 +112,13 @@ export function ResearchScreen({
         lab: labUnlocked(progress) ? null : `Collect ${labUnlockGems} Gems`,
         mine: mineUnlocked(progress) ? null : 'Crystal Lenses rank 2',
         farm: farmUnlocked(progress) ? null : 'Pickaxe level 2',
+        workshop: workshopUnlocked(progress)
+            ? null
+            : `Fertilizer rank ${workshopUnlockFertilizer}`,
     }
+    const layer = mineLayer(progress.depth)
+    const nextLayer = nextMineLayer(progress.depth)
+    const hp = blockHp(progress.depth)
     return (
         <section className="worlds-hud" aria-label="Worlds">
             <div className="worlds-balances" aria-label="Currencies">
@@ -225,6 +251,8 @@ export function ResearchScreen({
                                     <span>
                                         {progress.taps} / {gemGoal(progress)}{' '}
                                         taps · +1 Gem when full
+                                        {tapsPerTap(progress) > 1 &&
+                                            ` · ${tapsPerTap(progress)} per tap`}
                                     </span>
                                 </div>
                             </div>
@@ -313,7 +341,7 @@ export function ResearchScreen({
                                                             )
                                                         }}
                                                     />{' '}
-                                                    {rule.name}
+                                                    {rule.name} · {rule.detail}
                                                     {!unlocked &&
                                                         ` · Requires Fertilizer rank ${rule.fertilizer}`}
                                                 </label>
@@ -327,15 +355,102 @@ export function ResearchScreen({
                                     farm.
                                 </p>
                             )
+                        ) : world === 'workshop' ? (
+                            workshopUnlocked(progress) ? (
+                                <>
+                                    <p>
+                                        Craft toys from your world resources.
+                                        Each toy you craft costs twice as much
+                                        as the last one.
+                                    </p>
+                                    <ul className="workshop-list">
+                                        {(
+                                            Object.keys(toyRecipes) as ToyId[]
+                                        ).map((id) => {
+                                            const toy = toyRecipes[id]
+                                            const owned = progress.toys[id]
+                                            const maxed = owned >= toy.cap
+                                            return (
+                                                <li key={id}>
+                                                    <strong>{toy.name}</strong>{' '}
+                                                    · {owned}/{toy.cap}
+                                                    <p>{toy.description}.</p>
+                                                    <button
+                                                        disabled={
+                                                            !canCraftToy(
+                                                                progress,
+                                                                id
+                                                            )
+                                                        }
+                                                        onClick={() =>
+                                                            update((state) =>
+                                                                craftToy(
+                                                                    state,
+                                                                    id
+                                                                )
+                                                            )
+                                                        }
+                                                    >
+                                                        {maxed
+                                                            ? 'Maxed out'
+                                                            : `Craft · ${toyCost(
+                                                                  progress,
+                                                                  id
+                                                              )
+                                                                  .map(
+                                                                      ([
+                                                                          resource,
+                                                                          amount,
+                                                                      ]) =>
+                                                                          `${formatCats(amount)} ${resourceNames[resource]}`
+                                                                  )
+                                                                  .join(
+                                                                      ' + '
+                                                                  )}`}
+                                                    </button>
+                                                </li>
+                                            )
+                                        })}
+                                    </ul>
+                                </>
+                            ) : (
+                                <p>
+                                    Reach Fertilizer rank{' '}
+                                    {workshopUnlockFertilizer} in Moonbeam Farm
+                                    to open the workshop.
+                                </p>
+                            )
                         ) : world === 'mine' ? (
                             mineUnlocked(progress) ? (
                                 <>
                                     <p>
-                                        {progress.ore} Ore · Pickaxe level{' '}
-                                        {progress.pickaxe} / 15
+                                        {formatCats(progress.ore)} Ore · Pickaxe
+                                        level {progress.pickaxe} / 15
                                     </p>
+                                    <div className="mine-block">
+                                        <strong>
+                                            {layer.name} · Depth{' '}
+                                            {progress.depth}
+                                        </strong>
+                                        <progress
+                                            aria-label="Block health"
+                                            value={hp - progress.blockDamage}
+                                            max={hp}
+                                        />
+                                        <span>
+                                            {hp - progress.blockDamage} / {hp}{' '}
+                                            HP · {mineDamage(progress)} damage
+                                            per hit
+                                        </span>
+                                        <span>
+                                            {nextLayer
+                                                ? `${nextLayer.name} at depth ${nextLayer.depth} · `
+                                                : ''}
+                                            +1 Gem every {gemVeinEvery} depth
+                                        </span>
+                                    </div>
                                     <button onClick={() => update(mineOre)}>
-                                        Mine · +{orePerHit(progress)} Ore
+                                        Mine · +{orePerMine(progress)} Ore
                                     </button>{' '}
                                     <button
                                         disabled={
@@ -351,8 +466,10 @@ export function ResearchScreen({
                                             : `Upgrade pickaxe · ${pickaxeCost(progress)} Ore`}
                                     </button>
                                     <p>
-                                        Each pickaxe upgrade adds 1 Ore per hit
-                                        and 1 RP per experiment.
+                                        Each pickaxe upgrade adds 1 Ore and 1
+                                        damage per hit and 1 RP per experiment.
+                                        Deeper layers are tougher but yield ×
+                                        {layer.yield} Ore.
                                     </p>
                                 </>
                             ) : (

@@ -1,7 +1,13 @@
 import Decimal from 'decimal.js'
 import { achievements } from '../public/playgama-bridge-config.json'
 
-import { gemMultiplier, type Research } from './research'
+import {
+    automationClicks,
+    automationUnlocked,
+    gemMultiplier,
+    toyIncomeMultiplier,
+    type Research,
+} from './research'
 
 export type Save = {
     research?: Research
@@ -36,6 +42,8 @@ export const achievementRewards = {
     first_fertilizer: 2_500,
     clockwork_gardener: 5_000,
     first_prestige: 10_000,
+    deep_digger: 15_000,
+    toy_maker: 5_000,
 } as const
 type AchievementId = keyof typeof achievementRewards
 export const initial: Save = {
@@ -100,6 +108,8 @@ const achievementGoals = {
     first_fertilizer: ['fertilizer', 1],
     clockwork_gardener: ['fertilizer', 2],
     first_prestige: ['prestige', 1],
+    deep_digger: ['depth', 25],
+    toy_maker: ['toys', 1],
 } as const
 
 export function achievementProgress(game: Save) {
@@ -115,6 +125,11 @@ export function achievementProgress(game: Save) {
         pickaxe: game.research?.pickaxe ?? 0,
         fertilizer: game.research?.fertilizer ?? 0,
         prestige: game.prestige ?? 0,
+        depth: game.research?.depth ?? 0,
+        toys: Object.values(game.research?.toys ?? {}).reduce(
+            (sum, count) => sum + count,
+            0
+        ),
         collection: (game.prestige ?? 0) > 0 ? extensions.length : game.cat + 1,
     }
     return achievements.map((achievement) => {
@@ -194,6 +209,17 @@ export function earn(game: Save, amount: number): Save {
         cats: catsValue(game.cats).plus(amount).toString(),
         total: catsValue(game.total).plus(amount).toString(),
     }
+}
+
+/** The Clockwork Paw helper: a few cat clicks per automation tick. */
+export function runCatAutomation(game: Save): Save {
+    const research = game.research
+    if (
+        !research?.automation?.clicker ||
+        !automationUnlocked(research, 'clicker')
+    )
+        return game
+    return earn(game, effectiveClick(game) * automationClicks)
 }
 
 type PrestigeNodeSpec = {
@@ -413,6 +439,9 @@ export function generatorUnitPrice(index: number, owned: number) {
 }
 
 /** Price of the next `amount` units, or how many are affordable when amount is 'max'. */
+export const buyAmounts = [1, 10, 'max'] as const
+export type BuyAmount = (typeof buyAmounts)[number]
+
 export function generatorBulk(
     game: Save,
     index: number,
@@ -501,6 +530,7 @@ export function incomeMultiplier(game: Save) {
     return (
         levelBonus(levelProgress(boundedCats(game.total)).level).multiplier *
         (1 + (game.research?.ranks.catnip ?? 0) / 10) *
+        toyIncomeMultiplier(game.research) *
         Decimal.min(maxCats, gemMultiplier(game.research?.gems)).toNumber()
     )
 }

@@ -17,6 +17,7 @@ export type Bridge = {
     setGameLoadingProgress(percent: number): void
     EVENT_NAME: { AUDIO_STATE_CHANGED: string; PAUSE_STATE_CHANGED: string }
     platform: {
+        id: string
         language: string
         isAudioEnabled: boolean
         isPaused?: boolean

@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import type { useCatClicker } from './use-cat-clicker'
 import {
     imageAssets,
@@ -20,9 +19,8 @@ import {
     nextGeneratorMilestone,
     buyGenerator,
     incomeMultiplier,
+    buyAmounts,
 } from './game-model'
-
-const buyAmounts = [1, 10, 'max'] as const
 
 type Props = Pick<
     ReturnType<typeof useCatClicker>,
@@ -38,6 +36,8 @@ type Props = Pick<
     | 'sound'
     | 'score'
     | 'fullScore'
+    | 'buyAmount'
+    | 'setBuyAmount'
 > & { embedded?: boolean }
 
 export function ShopScreen({
@@ -53,13 +53,14 @@ export function ShopScreen({
     sound,
     score,
     fullScore,
+    buyAmount: amount,
+    setBuyAmount: setAmount,
     embedded = false,
 }: Props) {
     const showAdvanced =
         catsValue(game.total).gte(100) ||
         game.cat > 0 ||
         (game.prestige ?? 0) > 0
-    const [amount, setAmount] = useState<(typeof buyAmounts)[number]>(1)
     const counts = generatorCounts(game)
     const rates = generatorRates(game)
     const multiplier = incomeMultiplier(game)

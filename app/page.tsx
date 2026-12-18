@@ -90,10 +90,10 @@ export default function Home() {
                     <button
                         className="playgama-mute"
                         type="button"
-                        aria-pressed={muted}
+
                         onClick={toggleMute}
                     >
-                        Mute
+                        {muted ? 'Unmute' : 'Mute'}
                     </button>
                 )}
                 {screen === 'game' && !firstAutoclicker && (

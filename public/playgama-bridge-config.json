@@ -88,6 +88,16 @@
             "id": "first_prestige",
             "name": "New Beginning",
             "description": "Complete your first Prestige."
+        },
+        {
+            "id": "deep_digger",
+            "name": "Deep Digger",
+            "description": "Dig 25 blocks deep in Catnip Mine."
+        },
+        {
+            "id": "toy_maker",
+            "name": "Toy Maker",
+            "description": "Craft your first toy in the Toy Workshop."
         }
     ],
     "saas": {

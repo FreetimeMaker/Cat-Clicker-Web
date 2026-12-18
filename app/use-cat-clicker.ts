@@ -15,6 +15,7 @@ import {
 
 import {
     type Save,
+    type BuyAmount,
     initial,
     storageKey,
     imageAssets,
@@ -38,6 +39,7 @@ import {
     formatCats,
     wholeCats,
     shops,
+    runCatAutomation,
 } from './game-model'
 
 function preloadBackground() {
@@ -81,6 +83,8 @@ export function useCatClicker() {
         | 'prestige'
     >('game')
     const shopScroll = useRef(0)
+    // Kept here, not in the shop screen, so it survives switching screens.
+    const [buyAmount, setBuyAmount] = useState<BuyAmount>(1)
     const shopList = useRef<HTMLDivElement>(null)
     useEffect(() => {
         if (screen === 'shop' && shopList.current)
@@ -97,7 +101,9 @@ export function useCatClicker() {
             const data = stored?.[0]
             if (!active) return
             setMuted(stored?.[1] === 'true')
-            setPlatformAudio(sdk.platform.isAudioEnabled)
+            setPlatformAudio(
+                sdk.platform.id === 'mock' || sdk.platform.isAudioEnabled
+            )
             sdk.setGameLoadingProgress(50)
             setBridge(sdk)
             setPaused(sdk.platform.isPaused === true)
@@ -219,6 +225,7 @@ export function useCatClicker() {
             if (value) stopAudio()
         }
         const audioState = (enabled: boolean) => {
+            if (bridge.platform.id === 'mock') return
             setPlatformAudio(enabled)
             if (!enabled) stopAudio()
         }
@@ -313,8 +320,7 @@ export function useCatClicker() {
             !ready ||
             paused ||
             confirmPrestige ||
-            (!game.research?.automation?.miner &&
-                !game.research?.automation?.gardener)
+            !Object.values(game.research?.automation ?? {}).some(Boolean)
         )
             return
         const timer = window.setInterval(() => {
@@ -323,9 +329,9 @@ export function useCatClicker() {
             setGame((state) => {
                 if (!state.research) return state
                 const research = runAutomation(state.research, now)
-                return research === state.research
-                    ? state
-                    : { ...state, research }
+                return runCatAutomation(
+                    research === state.research ? state : { ...state, research }
+                )
             })
         }, automationIntervalMs)
         return () => window.clearInterval(timer)
@@ -531,6 +537,8 @@ export function useCatClicker() {
         setScreen,
         shopList,
         shopScroll,
+        buyAmount,
+        setBuyAmount,
         visitor,
         setVisitor,
         confirmPrestige,
