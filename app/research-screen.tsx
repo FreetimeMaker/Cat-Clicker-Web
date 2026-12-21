@@ -1,6 +1,24 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import Decimal from 'decimal.js'
-import { catsValue, formatCats, imageAssets, type Save } from './game-model'
+import { PierWorld, RooftopWorld, TheatreWorld } from './side-world-screens'
+import {
+    catsValue,
+    formatCats,
+    imageAssets,
+    extensions,
+    roomDecorations,
+    roomDecorIds,
+    roomDecorUnlocked,
+    roomRewardHints,
+    restoreRoomDecor,
+    type Save,
+} from './game-model'
+import {
+    cafeGuests,
+    cafeRewardGoal,
+    serveCafeGuest,
+    type CafeSeat,
+} from './cafe'
 import {
     buyResearch,
     gemGoal,
@@ -80,7 +98,100 @@ const worldCards = [
         name: 'Toy Workshop',
         path: 'M4 10h16v10H4zM3 6h18v4H3zM12 6v14M12 6C10 3 7 3 7 5s3 1 5 1m0 0c2-3 5-3 5-1s-3 1-5 1',
     },
+    {
+        id: 'room',
+        name: 'Cat Room',
+        path: 'M3 11 12 3l9 8M5 10v11h14V10M10 21v-6h4v6',
+    },
+    {
+        id: 'cafe',
+        name: 'Purr & Pour',
+        path: 'M4 8h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5Zm13 1h2a2 2 0 0 1 0 4h-2M3 21h16M8 3v2m5-2v2',
+    },
+    {
+        id: 'rooftop',
+        name: 'Rooftop Trails',
+        path: 'M2 20h20M3 17l5-6 4 4 4-8 5 10M10 5a3 3 0 1 0 4 4',
+    },
+    {
+        id: 'pier',
+        name: 'Whisker Pier',
+        path: 'M3 12c5-8 12-8 15 0-3 8-10 8-15 0Zm15 0 4-4v8Zm-9-1v1',
+    },
+    {
+        id: 'theatre',
+        name: 'Pawprint Theatre',
+        path: 'M3 4h18v16H3zM3 4c0 7 3 10 7 10M21 4c0 7-3 10-7 10M3 17h18',
+    },
 ] as const
+
+function CafeWorld({
+    game,
+    setGame,
+}: {
+    game: Save
+    setGame: Dispatch<SetStateAction<Save>>
+}) {
+    const [feedback, setFeedback] = useState('')
+    const served = game.cafeServed ?? 0
+    const guest = cafeGuests[served]
+    const hasToy = (game.research?.toys?.yarn ?? 0) > 0
+
+    function offer(seat: CafeSeat | 'toy') {
+        if (!guest) return
+        const success = serveCafeGuest(served, seat, hasToy) !== served
+        setFeedback(
+            success
+                ? `${guest.name} settles in and starts to purr.`
+                : `${guest.name} isn't interested. Try a different spot.`
+        )
+        if (success) {
+            setGame((state) =>
+                (state.cafeServed ?? 0) === served
+                    ? { ...state, cafeServed: served + 1 }
+                    : state
+            )
+        }
+    }
+
+    return (
+        <section className="cat-room" aria-label="Café guests">
+            <p>
+                Find the right spot for each guest. Welcome all three to unlock
+                a decoration for the Cat Room.
+            </p>
+            <p>
+                Happy guests: {served} / {cafeRewardGoal}
+            </p>
+            {guest ? (
+                <>
+                    <h3>{guest.name}</h3>
+                    <p>{guest.hint}</p>
+                    <div
+                        className="room-options"
+                        role="group"
+                        aria-label="Guest options"
+                    >
+                        <button type="button" onClick={() => offer('play')}>
+                            Play corner
+                        </button>
+                        <button type="button" onClick={() => offer('quiet')}>
+                            Quiet booth
+                        </button>
+                        {hasToy && (
+                            <button type="button" onClick={() => offer('toy')}>
+                                Offer workshop yarn
+                            </button>
+                        )}
+                    </div>
+                </>
+            ) : (
+                <p>The Café cushion is now available in the Cat Room!</p>
+            )}
+            <p role="status">{feedback}</p>
+        </section>
+    )
+}
 
 const resourceNames = { ore: 'Ore', crops: 'Crops', points: 'RP' } as const
 
@@ -97,6 +208,8 @@ export function ResearchScreen({
         (typeof worldCards)[number]['id'] | null
     >(null)
     const progress = game.research ?? initialResearch
+    const decor = game.roomDecor ?? 'mat'
+    const decoration = roomDecorations[decor]
     const [now, setNow] = useState(Date.now)
     useEffect(() => {
         if (world !== 'farm') return
@@ -126,6 +239,11 @@ export function ResearchScreen({
         workshop: workshopUnlocked(progress)
             ? null
             : `Fertilizer rank ${workshopUnlockFertilizer}`,
+        room: null,
+        cafe: null,
+        rooftop: null,
+        pier: null,
+        theatre: null,
     }
     const layer = mineLayer(progress.depth)
     const resource =
@@ -237,7 +355,89 @@ export function ResearchScreen({
                                     ' Max out the upgrades in this world to activate it.'}
                             </p>
                         )}
-                        {world === 'crystal' ? (
+                        {world === 'room' ? (
+                            <section className="cat-room" aria-label="Cat Room">
+                                <p>
+                                    Unlock decorations with lifetime Cats or by
+                                    welcoming guests at Purr &amp; Pour.
+                                    Decorations stay after prestige.
+                                </p>
+                                <div className="room-cat-preview">
+                                    <img
+                                        src={`${imageAssets}cat${game.cat + 1}.${extensions[game.cat]}`}
+                                        alt={`Cat ${game.cat + 1}`}
+                                    />
+                                    <span
+                                        className="cat-decor"
+                                        aria-hidden="true"
+                                    >
+                                        {decoration.icon}
+                                    </span>
+                                </div>
+                                <p role="status">
+                                    {decoration.icon} {decoration.reaction}
+                                </p>
+                                <div
+                                    className="room-options"
+                                    role="group"
+                                    aria-label="Decorations"
+                                >
+                                    {roomDecorIds.map((id) => {
+                                        const item = roomDecorations[id]
+                                        const unlocked = roomDecorUnlocked(
+                                            id,
+                                            game.total,
+                                            game.cafeServed,
+                                            game.sideProgress
+                                        )
+                                        return (
+                                            <button
+                                                key={id}
+                                                type="button"
+                                                disabled={!unlocked}
+                                                aria-pressed={decor === id}
+                                                onClick={() =>
+                                                    setGame((state) => ({
+                                                        ...state,
+                                                        roomDecor:
+                                                            restoreRoomDecor(
+                                                                id,
+                                                                state.total,
+                                                                state.cafeServed,
+                                                                state.sideProgress
+                                                            ),
+                                                    }))
+                                                }
+                                            >
+                                                <span aria-hidden="true">
+                                                    {item.icon}
+                                                </span>{' '}
+                                                {item.name}
+                                                <small>
+                                                    {!unlocked
+                                                        ? id in roomRewardHints
+                                                            ? roomRewardHints[
+                                                                  id as keyof typeof roomRewardHints
+                                                              ]
+                                                            : `${formatCats(item.goal)} lifetime Cats`
+                                                        : decor === id
+                                                          ? 'Equipped'
+                                                          : 'Equip'}
+                                                </small>
+                                            </button>
+                                        )
+                                    })}
+                                </div>
+                            </section>
+                        ) : world === 'cafe' ? (
+                            <CafeWorld game={game} setGame={setGame} />
+                        ) : world === 'rooftop' ? (
+                            <RooftopWorld game={game} setGame={setGame} />
+                        ) : world === 'pier' ? (
+                            <PierWorld game={game} setGame={setGame} />
+                        ) : world === 'theatre' ? (
+                            <TheatreWorld game={game} setGame={setGame} />
+                        ) : world === 'crystal' ? (
                             <div className="crystal-stage">
                                 <button
                                     className="crystal-target"

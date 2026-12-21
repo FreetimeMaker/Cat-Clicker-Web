@@ -18,8 +18,9 @@ import {
     clickUpgradeItem,
     isMaxed,
     shopPrice,
-    earn,
-    addCats,
+    manualClick,
+    purrSettings,
+    roomDecorations,
     restartWithPrestige,
     effectiveClick,
     startingCats,
@@ -69,6 +70,10 @@ export default function Home() {
 
     const level = levelProgress(boundedCats(game.total))
     const bonus = levelBonus(level.level)
+    const purrActive = Boolean(game.purr?.until)
+    const purrTarget = purrSettings(game).target
+    const decor = game.roomDecor ?? 'mat'
+    const decoration = roomDecorations[decor]
 
     if (!ready)
         return startupError ? (
@@ -167,17 +172,17 @@ export default function Home() {
                         <button
                             className="cat"
                             aria-label={`Cat ${cat + 1}`}
+                            data-decor={decor}
                             disabled={!ready}
                             onClick={() => {
-                                setGame((state) => {
-                                    const click = effectiveClick(state)
-                                    return earn(
+                                const now = Date.now()
+                                setGame((state) =>
+                                    manualClick(
                                         state,
+                                        now,
                                         visitor === 'boosted'
-                                            ? addCats(click, click)
-                                            : click
                                     )
-                                })
+                                )
                                 sound('Click')
                             }}
                             style={{
@@ -190,6 +195,13 @@ export default function Home() {
                                 alt=""
                                 draggable={false}
                             />
+                            <span
+                                className="cat-decor"
+                                title={decoration.reaction}
+                                aria-hidden="true"
+                            >
+                                {decoration.icon}
+                            </span>
                         </button>
                         <aside
                             className="round-progress"
@@ -230,6 +242,23 @@ export default function Home() {
                                     />
                                 </>
                             )}
+                            <label htmlFor="purr-progress">
+                                {purrActive
+                                    ? 'Purr Power: ×2 manual clicks'
+                                    : `Purr Power: ${Math.min(game.purr?.charge ?? 0, purrTarget)} / ${purrTarget} clicks`}
+                            </label>
+                            <progress
+                                id="purr-progress"
+                                max={purrTarget}
+                                value={
+                                    purrActive
+                                        ? purrTarget
+                                        : Math.min(
+                                              game.purr?.charge ?? 0,
+                                              purrTarget
+                                          )
+                                }
+                            />
                             {visitor === 'available' && (
                                 <button onClick={() => setVisitor('boosted')}>
                                     Bonus cat: double Cats per click

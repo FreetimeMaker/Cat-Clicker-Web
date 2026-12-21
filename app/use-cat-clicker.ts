@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { restoreCafeServed } from './cafe'
+import { restoreSideProgress } from './side-worlds'
 import {
     automationIntervalMs,
     restoreResearch,
@@ -32,6 +34,7 @@ import {
     accrue,
     effectiveRate,
     restorePrestigeNodes,
+    restoreRoomDecor,
     maxPrestige,
     maxIncomeRank,
     restoreGenerators,
@@ -141,6 +144,8 @@ export function useCatClicker() {
                     const prestige = Number.isSafeInteger(saved.prestige)
                         ? Math.max(0, Math.min(maxPrestige, saved.prestige))
                         : 0
+                    const cafeServed = restoreCafeServed(saved.cafeServed)
+                    const sideProgress = restoreSideProgress(saved.sideProgress)
                     const restored: Save = {
                         ...saved,
                         incomeRank: Number.isSafeInteger(saved.incomeRank)
@@ -156,6 +161,15 @@ export function useCatClicker() {
                             prestige
                         ),
                         generators: restoreGenerators(saved.generators),
+                        cafeServed,
+                        sideProgress,
+                        roomDecor: restoreRoomDecor(
+                            saved.roomDecor,
+                            total,
+                            cafeServed,
+                            sideProgress
+                        ),
+                        purr: undefined,
                         cats,
                         total,
                         autoclickRemainder:
@@ -259,15 +273,19 @@ export function useCatClicker() {
     useEffect(() => {
         if (!ready || !bridge || !storageAvailable) return
         const storage = bridge.storage
-        let saved = JSON.stringify(latestSave.current)
+        let saved = JSON.stringify({ ...latestSave.current, purr: undefined })
         let pending = false
         function save() {
-            const current = JSON.stringify(latestSave.current)
+            const current = JSON.stringify({
+                ...latestSave.current,
+                purr: undefined,
+            })
             if (current === saved || pending) return
             pending = true
             // lastSeen lets the next session pay out offline earnings.
             const stamped = JSON.stringify({
                 ...latestSave.current,
+                purr: undefined,
                 lastSeen: Date.now(),
             })
             void storage
@@ -350,7 +368,29 @@ export function useCatClicker() {
 
     useEffect(() => {
         saveNow.current?.()
-    }, [game.prestige, game.prestigeNodes])
+    }, [
+        game.prestige,
+        game.prestigeNodes,
+        game.roomDecor,
+        game.cafeServed,
+        game.sideProgress,
+    ])
+
+    const purrUntil = game.purr?.until
+    useEffect(() => {
+        if (!purrUntil) return
+        const timer = window.setTimeout(
+            () => {
+                setGame((state) =>
+                    state.purr?.until === purrUntil
+                        ? { ...state, purr: undefined }
+                        : state
+                )
+            },
+            Math.max(0, purrUntil - Date.now())
+        )
+        return () => window.clearTimeout(timer)
+    }, [purrUntil])
 
     useEffect(() => {
         if (!ready || paused || screen !== 'game' || confirmPrestige) return

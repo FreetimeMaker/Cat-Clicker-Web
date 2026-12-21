@@ -98,6 +98,53 @@ button:disabled {
     width: 100%;
     height: 100%;
 }
+.cat-decor {
+    position: absolute;
+    right: -0.4em;
+    bottom: -0.1em;
+    font-size: clamp(1.25rem, 5cqw, 3rem);
+    line-height: 1;
+    pointer-events: none;
+    filter: drop-shadow(0 2px 3px #0009);
+}
+.cat[data-decor='box'] .cat-decor {
+    right: 50%;
+    transform: translateX(50%);
+    font-size: clamp(1.75rem, 8cqw, 4.5rem);
+}
+.room-cat-preview {
+    position: relative;
+    width: fit-content;
+    margin: 0.75rem auto;
+}
+.room-cat-preview img {
+    display: block;
+    max-width: min(8rem, 45cqw);
+    max-height: 7rem;
+    object-fit: contain;
+}
+.room-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: 0.5rem;
+}
+.room-options button {
+    border: 1px solid #92749e;
+    border-radius: 0.5rem;
+    padding: 0.65rem;
+    background: #301a3a;
+    color: #fff;
+}
+.room-options button[aria-pressed='true'] {
+    border-color: #eaa8ff;
+    background: #582967;
+}
+.room-options button:disabled {
+    opacity: 0.65;
+}
+.room-options small {
+    display: block;
+}
 .cat:active {
     filter: brightness(0.8);
 }
@@ -754,8 +801,8 @@ button:disabled {
 }
 .worlds-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(115px, 43%), 1fr));
-    gap: 0.6rem;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(0.25rem, 1.5cqw, 0.6rem);
     margin-top: 1rem;
 }
 .world-tile {
@@ -764,12 +811,31 @@ button:disabled {
     justify-items: center;
     gap: 0.25rem;
     min-height: 6.5rem;
-    padding: 0.45rem;
+    min-width: 0;
+    padding: 0.35rem clamp(0.15rem, 1cqw, 0.45rem);
+    font-size: clamp(0.68rem, 2.6cqw, 1rem);
+    overflow-wrap: anywhere;
     border: 1px solid #73858d;
     border-radius: 0.35rem;
     background: rgb(95 127 134 / 22%);
     color: white;
     text-align: center;
+}
+.pier-meter {
+    display: grid;
+    margin: 0.75rem 0;
+}
+.pier-meter progress {
+    width: 100%;
+    height: 1rem;
+    grid-area: 1 / 1 / 2 / 3;
+}
+.pier-meter span {
+    grid-area: 1 / 2;
+    z-index: 1;
+    border: 2px solid currentColor;
+    border-radius: 0.25rem;
+    pointer-events: none;
 }
 .world-tile:disabled {
     opacity: 1;

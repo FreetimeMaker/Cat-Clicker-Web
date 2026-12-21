@@ -1,4 +1,12 @@
 import Decimal from 'decimal.js'
+import { cafeRewardGoal } from './cafe'
+import {
+    acts,
+    emptySideProgress,
+    fish,
+    postcards,
+    type SideProgress,
+} from './side-worlds'
 import { achievements } from '../public/playgama-bridge-config.json'
 
 import {
@@ -25,6 +33,10 @@ export type Save = {
     rewards?: Partial<Record<AchievementId, boolean>>
     generators?: number[]
     lastSeen?: number
+    roomDecor?: RoomDecor
+    cafeServed?: number
+    sideProgress?: SideProgress
+    purr?: { charge: number; until: number }
 }
 
 export const achievementRewards = {
@@ -57,6 +69,92 @@ export const initial: Save = {
     autoclickRemainder: 0,
     prices: [25, 100, 400, 400, 800, 1600],
 }
+export const roomDecorations = {
+    mat: {
+        name: 'Cozy mat',
+        icon: '🧶',
+        goal: 0,
+        reaction: 'All paws tucked in.',
+    },
+    box: {
+        name: 'Cardboard box',
+        icon: '📦',
+        goal: 1_000,
+        reaction: 'If I fit, I sit.',
+    },
+    tower: {
+        name: 'Scratching post',
+        icon: '🐾',
+        goal: 25_000,
+        reaction: 'Time for a good stretch!',
+    },
+    window: {
+        name: 'Window perch',
+        icon: '🪟',
+        goal: 250_000,
+        reaction: 'Birdwatching in progress.',
+    },
+    cushion: {
+        name: 'Café cushion',
+        icon: '☕',
+        goal: 0,
+        reaction: 'A quiet nap after a busy café shift.',
+    },
+    lantern: {
+        name: 'Rooftop lantern',
+        icon: '🏮',
+        goal: 0,
+        reaction: 'A little light for late-night adventures.',
+    },
+    aquarium: {
+        name: 'Aquarium',
+        icon: '🐠',
+        goal: 0,
+        reaction: 'Fishwatching is serious business.',
+    },
+    bow: {
+        name: 'Stage bow',
+        icon: '🎀',
+        goal: 0,
+        reaction: 'Dressed for an encore.',
+    },
+} as const
+export const roomRewardHints = {
+    cushion: 'Welcome all Purr & Pour guests',
+    lantern: 'Find all Rooftop Trails postcards',
+    aquarium: 'Catch all Whisker Pier fish',
+    bow: 'Finish all Pawprint Theatre acts',
+} satisfies Partial<Record<RoomDecor, string>>
+export type RoomDecor = keyof typeof roomDecorations
+export const roomDecorIds = Object.keys(roomDecorations) as RoomDecor[]
+
+export function roomDecorUnlocked(
+    id: RoomDecor,
+    total: string,
+    cafeServed = 0,
+    side = emptySideProgress
+) {
+    if (id === 'cushion') return cafeServed >= cafeRewardGoal
+    if (id === 'lantern') return side.postcards.length >= postcards.length
+    if (id === 'aquarium') return side.fish >= fish.length
+    if (id === 'bow') return side.acts >= acts.length
+    return catsValue(total).gte(roomDecorations[id].goal)
+}
+
+export function restoreRoomDecor(
+    value: unknown,
+    total: string,
+    cafeServed = 0,
+    side = emptySideProgress
+): RoomDecor {
+    return (
+        roomDecorIds.find(
+            (id) =>
+                id === value && roomDecorUnlocked(id, total, cafeServed, side)
+        ) ?? 'mat'
+    )
+}
+
 export const storageKey = 'cat-clicker'
 export const imageAssets = './assets/images/'
 export const soundAssets = './assets/sounds/'
@@ -271,6 +369,16 @@ export const prestigeTree = {
         rate: 0,
         start: 0,
     },
+    rhythm: {
+        name: 'Paw Rhythm',
+        description:
+            'Purr Power charges in 15 clicks instead of 25 and lasts 12 seconds instead of 8',
+        cost: 2,
+        parent: 'paws',
+        click: 0,
+        rate: 0,
+        start: 0,
+    },
     purr: {
         name: 'Purr Engine',
         description: '+2 Cats per second',
@@ -287,6 +395,16 @@ export const prestigeTree = {
         parent: 'purr',
         click: 0,
         rate: 8,
+        start: 0,
+    },
+    bargains: {
+        name: 'Tiny Paws Union',
+        description:
+            'The first 10 units of each generator cost 25% less (rounded up)',
+        cost: 2,
+        parent: 'purr',
+        click: 0,
+        rate: 0,
         start: 0,
     },
     stash: {
@@ -440,6 +558,13 @@ export function generatorUnitPrice(index: number, owned: number) {
     )
 }
 
+function generatorPrice(game: Save, index: number, owned: number) {
+    const price = generatorUnitPrice(index, owned)
+    return owned < 10 && game.prestigeNodes?.includes('bargains')
+        ? Math.ceil((price * 3) / 4)
+        : price
+}
+
 /** Price of the next `amount` units, or how many are affordable when amount is 'max'. */
 export const buyAmounts = [1, 10, 'max'] as const
 export type BuyAmount = (typeof buyAmounts)[number]
@@ -454,14 +579,14 @@ export function generatorBulk(
     let price = 0
     const limit = amount === 'max' ? 1_000 : amount
     while (count < limit) {
-        const next = generatorUnitPrice(index, owned)
+        const next = generatorPrice(game, index, owned)
         if (amount === 'max' && catsValue(game.cats).lt(price + next)) break
         price += next
         owned++
         count++
     }
     if (amount === 'max' && count === 0)
-        price = generatorUnitPrice(index, owned)
+        price = generatorPrice(game, index, owned)
     return { count: Math.max(count, amount === 'max' ? 1 : count), price }
 }
 
@@ -568,6 +693,36 @@ export function effectiveClick(game: Save) {
         incomeMultiplier(game),
         maxCats
     )
+}
+
+export function purrSettings(game: Save) {
+    return game.prestigeNodes?.includes('rhythm')
+        ? { target: 15, duration: 12_000 }
+        : { target: 25, duration: 8_000 }
+}
+
+export function manualClick(
+    game: Save,
+    now: number,
+    visitorBoost: boolean
+): Save {
+    const { target, duration } = purrSettings(game)
+    const active = (game.purr?.until ?? 0) > now
+    const click = effectiveClick(game)
+    // Both timed effects double manual clicks, but overlapping them does not quadruple income.
+    const earned = earn(
+        game,
+        active || visitorBoost ? addCats(click, click) : click
+    )
+    if (active) return earned
+    const charge = (game.purr?.charge ?? 0) + 1
+    return {
+        ...earned,
+        purr:
+            charge >= target
+                ? { charge: 0, until: now + duration }
+                : { charge, until: 0 },
+    }
 }
 
 export function effectiveRate(game: Save) {
@@ -690,6 +845,9 @@ export function restartWithPrestige(game: Save): Save {
         prestige,
         prestigeNodes: game.prestigeNodes,
         research: game.research,
+        roomDecor: game.roomDecor,
+        cafeServed: game.cafeServed,
+        sideProgress: game.sideProgress,
         click: 1 + prestige,
         total: game.total,
         rewards: game.rewards,
