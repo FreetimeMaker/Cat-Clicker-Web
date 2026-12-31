@@ -13,7 +13,7 @@
         "lefthook": true
     },
     "dependencies": {
-        "@playgama/bridge": "^2.5.3",
+        "@playgama/bridge": "^2.5.4",
         "decimal.js": "^10.6.0",
         "next": "^16.5.3",
         "react": "^19.3.1",
@@ -28,7 +28,7 @@
         "markdownlint-cli2": "^0.25.0",
         "prettier": "^3.10.3",
         "prettier-plugin-markdown-compact-tables": "^1.0.1",
-        "prettier-plugin-yaml": "^1.4.3",
+        "prettier-plugin-yaml": "^1.5.0",
         "typescript": "^7.1.2"
     },
     "engines": {
